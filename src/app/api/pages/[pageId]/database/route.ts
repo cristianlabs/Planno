@@ -38,9 +38,10 @@ export async function POST(req: Request, { params }: Ctx) {
                             ...(isBoard
                                 ? [
                                     newStatusProperty(1),
-                                    { name: "Descrição", type: "TEXT" as const, order: 2 },
-                                    { name: "Prazo", type: "DATE" as const, order: 3 },
-                                    { name: "Etiquetas", type: "MULTI_SELECT" as const, order: 4 },
+                                    { name: "Responsável", type: "PERSON" as const, order: 2 },
+                                    { name: "Descrição", type: "TEXT" as const, order: 3 },
+                                    { name: "Prazo", type: "DATE" as const, order: 4 },
+                                    { name: "Etiquetas", type: "MULTI_SELECT" as const, order: 5 },
                                 ]
                                 : []),
                         ],

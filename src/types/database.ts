@@ -1,4 +1,4 @@
-export type PropertyType = "TITLE" | "TEXT" | "NUMBER" | "SELECT" | "MULTI_SELECT" | "DATE" | "CHECKBOX" | "URL" | "EMAIL";
+export type PropertyType = "TITLE" | "TEXT" | "NUMBER" | "SELECT" | "MULTI_SELECT" | "DATE" | "CHECKBOX" | "URL" | "EMAIL" | "PERSON";
 export type ViewType = "TABLE" | "KANBAN" | "CALENDAR" | "LIST" | "GALLERY";
 
 export interface SelectOption {
@@ -9,6 +9,12 @@ export interface SelectOption {
 
 export interface PropertyConfig {
     options?: SelectOption[];
+}
+
+/** Quem pode ser escolhido num campo do tipo Pessoa. */
+export interface Person {
+    id: string;
+    name: string;
 }
 
 export interface DbProperty {
@@ -56,6 +62,7 @@ export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
     CHECKBOX: "Caixa de seleção",
     URL: "URL",
     EMAIL: "E-mail",
+    PERSON: "Pessoa",
 };
 
 export const SELECT_COLORS = [

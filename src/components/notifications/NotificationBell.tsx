@@ -102,7 +102,7 @@ export function NotificationBell() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-neutral-700 dark:text-neutral-300">
-                      <span className="font-medium">{n.data.authorName}</span> mencionou você
+                      <span className="font-medium">{n.data.authorName}</span> {n.type === "ASSIGNED" ? "atribuiu um card a você" : "mencionou você"}
                       {n.data.pageTitle && (
                         <> em <Link href={n.data.pageId ? `/paginas/${n.data.pageId}${n.data.rowId ? `?card=${n.data.rowId}` : ""}` : "#"} onClick={() => { markRead(n.id); setOpen(false); }} className="font-medium text-blue-600 hover:underline">{n.data.pageTitle}</Link></>
                       )}

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import type { DbProperty, SelectOption, PropertyConfig } from "@/types/database";
+import { Check } from "lucide-react";
+import type { DbProperty, Person, SelectOption, PropertyConfig } from "@/types/database";
 import { SELECT_COLOR_CLASSES } from "@/types/database";
+import { Avatar } from "@/components/ui/Avatar";
 import { Popover } from "@/components/ui/Popover";
 import { clsx } from "clsx";
 
@@ -13,6 +15,7 @@ export function formatDate(value: string) {
 
 interface CellProps {
     dbId: string;
+    people: Person[];
     property: DbProperty;
     value: unknown;
     canEdit: boolean;
@@ -22,13 +25,14 @@ interface CellProps {
     onUpdatePropertyConfig?: (propertyId: string, config: PropertyConfig) => void;
 }
 
-export function CellRenderer({ dbId, property, value, canEdit, expanded, onChange, onUpdatePropertyConfig }: CellProps) {
+export function CellRenderer({ dbId, people, property, value, canEdit, expanded, onChange, onUpdatePropertyConfig }: CellProps) {
     switch (property.type) {
         case "TITLE":
         case "TEXT":
         case "URL":
         case "EMAIL":
-            return <TextCell value={value as string} canEdit={canEdit} expanded={expanded} onChange={onChange} />;
+            // A coluna pode ter sido convertida de outro tipo e ainda guardar um valor que não é texto.
+            return <TextCell value={value == null || Array.isArray(value) ? "" : String(value)} canEdit={canEdit} expanded={expanded} onChange={onChange} />;
         case "NUMBER":
             return <NumberCell value={value as number} canEdit={canEdit} onChange={onChange} />;
         case "CHECKBOX":
@@ -57,6 +61,8 @@ export function CellRenderer({ dbId, property, value, canEdit, expanded, onChang
                     onUpdateConfig={onUpdatePropertyConfig}
                 />
             );
+        case "PERSON":
+            return <PersonCell people={people} value={value} canEdit={canEdit} onChange={onChange} />;
         default:
             return <span className="text-neutral-400 text-xs">—</span>;
     }
@@ -360,6 +366,59 @@ function MultiSelectCell({
                             }}
                         />
                     </div>
+                </Popover>
+            )}
+        </div>
+    );
+}
+
+/** Pessoas escolhidas num campo. Quem saiu do workspace deixa de aparecer. */
+export function selectedPeople(people: Person[], value: unknown) {
+    return Array.isArray(value) ? people.filter((p) => value.includes(p.id)) : [];
+}
+
+function PersonCell({ people, value, canEdit, onChange }: { people: Person[]; value: unknown; canEdit: boolean; onChange: (v: unknown) => void }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    const selected = selectedPeople(people, value);
+
+    function toggle(person: Person) {
+        const next = selected.includes(person) ? selected.filter((p) => p !== person) : [...selected, person];
+        onChange(next.map((p) => p.id));
+    }
+
+    return (
+        <div ref={ref}>
+            <div
+                role={canEdit ? "button" : undefined}
+                tabIndex={canEdit ? 0 : undefined}
+                aria-label={canEdit ? "Escolher pessoas" : undefined}
+                className={clsx("flex min-h-[1.75rem] flex-wrap gap-2 px-2 py-1", canEdit && "cursor-pointer")}
+                onClick={() => canEdit && setOpen((v) => !v)}
+                onKeyDown={(e) => { if (canEdit && e.key === "Enter") setOpen((v) => !v); }}
+            >
+                {selected.map((person) => (
+                    <span key={person.id} className="flex items-center gap-1.5 text-sm">
+                        <Avatar name={person.name} size="sm" />
+                        {person.name}
+                    </span>
+                ))}
+            </div>
+
+            {open && (
+                <Popover anchorRef={ref} onClose={() => setOpen(false)} className="w-60 p-1">
+                    {people.map((person) => (
+                        <button
+                            key={person.id}
+                            aria-pressed={selected.includes(person)}
+                            onClick={() => toggle(person)}
+                            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        >
+                            <Avatar name={person.name} size="sm" />
+                            <span className="flex-1 truncate">{person.name}</span>
+                            {selected.includes(person) && <Check className="h-4 w-4 text-blue-600" />}
+                        </button>
+                    ))}
                 </Popover>
             )}
         </div>

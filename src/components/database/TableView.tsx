@@ -56,7 +56,7 @@ export function TableView({ db, canEdit }: TableViewProps) {
                         {canEdit && (
                             <th className="px-2 py-2">
                                 <button
-                                    onClick={db.addProperty}
+                                    onClick={() => db.addProperty()}
                                     className="flex items-center gap-1 rounded px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                                 >
                                     <Plus className="h-3.5 w-3.5" />
@@ -78,6 +78,7 @@ export function TableView({ db, canEdit }: TableViewProps) {
                                 <div className="flex items-center gap-1">
                                     <CellRenderer
                                         dbId={db.id}
+                                        people={db.people}
                                         property={titleProp}
                                         value={cellValue(row, titleProp?.id ?? "")}
                                         canEdit={canEdit}
@@ -102,6 +103,7 @@ export function TableView({ db, canEdit }: TableViewProps) {
                                 <td key={prop.id} className="border-r border-neutral-200 px-1 dark:border-neutral-800">
                                     <CellRenderer
                                         dbId={db.id}
+                                        people={db.people}
                                         property={prop}
                                         value={cellValue(row, prop.id)}
                                         canEdit={canEdit}

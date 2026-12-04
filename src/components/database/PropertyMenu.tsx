@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Type, Hash, CheckSquare, Calendar, List, AlignLeft, Link, Mail, Trash2, ChevronDown } from "lucide-react";
+import { Type, Hash, CheckSquare, Calendar, List, AlignLeft, Link, Mail, User, Trash2, ChevronDown } from "lucide-react";
 import type { DbProperty, PropertyType } from "@/types/database";
 import { PROPERTY_TYPE_LABELS } from "@/types/database";
 import { Popover } from "@/components/ui/Popover";
@@ -17,6 +17,7 @@ const PROPERTY_ICONS: Record<PropertyType, React.ReactNode> = {
     CHECKBOX: <CheckSquare className="h-3.5 w-3.5" />,
     URL: <Link className="h-3.5 w-3.5" />,
     EMAIL: <Mail className="h-3.5 w-3.5" />,
+    PERSON: <User className="h-3.5 w-3.5" />,
 };
 
 interface PropertyMenuProps {

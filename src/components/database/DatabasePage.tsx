@@ -27,7 +27,7 @@ interface DatabasePageProps {
 
 export function DatabasePage({ db: initial, canEdit, comments }: DatabasePageProps) {
     const router = useRouter();
-    const db = useDatabase(initial);
+    const db = useDatabase(initial, comments.members);
     const [activeViewId, setActiveViewId] = useState(initial.views[0]?.id ?? "");
 
     const activeView = db.views.find((v) => v.id === activeViewId) ?? db.views[0];

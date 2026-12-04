@@ -11,7 +11,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { Plus } from "lucide-react";
 import type { DbProperty, DbRow, SelectOption } from "@/types/database";
 import { SELECT_COLOR_CLASSES } from "@/types/database";
-import { formatDate } from "./CellRenderer";
+import { Avatar } from "@/components/ui/Avatar";
+import { formatDate, selectedPeople } from "./CellRenderer";
 import { cellValue, type DatabaseController } from "./useDatabase";
 import { clsx } from "clsx";
 
@@ -260,11 +261,12 @@ function CardFace({ db, row, titleId }: { db: DatabaseController; row: DbRow; ti
         .filter((p) => p.type === "DATE")
         .map((p) => cellValue(row, p.id))
         .filter((v): v is string => typeof v === "string" && v !== "");
+    const people = new Set(db.properties.filter((p) => p.type === "PERSON").flatMap((p) => selectedPeople(db.people, cellValue(row, p.id))));
 
     return (
         <>
             <p className="break-words font-medium">{title ? String(title) : "Sem título"}</p>
-            {(tags.length > 0 || dates.length > 0) && (
+            {(tags.length > 0 || dates.length > 0 || people.size > 0) && (
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                     {tags.map((tag) => (
                         <span key={tag.id} className={clsx("rounded px-1.5 py-0.5 text-[11px] font-medium", SELECT_COLOR_CLASSES[tag.color] ?? SELECT_COLOR_CLASSES.gray)}>
@@ -274,6 +276,15 @@ function CardFace({ db, row, titleId }: { db: DatabaseController; row: DbRow; ti
                     {dates.map((date) => (
                         <span key={date} className="text-[11px] text-neutral-500 dark:text-neutral-400">{formatDate(date)}</span>
                     ))}
+                    {people.size > 0 && (
+                        <span className="ml-auto flex gap-1">
+                            {[...people].map((person) => (
+                                <span key={person.id} title={person.name}>
+                                    <Avatar name={person.name} size="sm" />
+                                </span>
+                            ))}
+                        </span>
+                    )}
                 </div>
             )}
         </>

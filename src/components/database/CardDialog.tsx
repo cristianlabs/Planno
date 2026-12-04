@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Trash2, X } from "lucide-react";
+import { Trash2, UserPlus, X } from "lucide-react";
 import type { DbRow } from "@/types/database";
 import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { CellRenderer } from "./CellRenderer";
@@ -61,6 +61,7 @@ export function CardDialog({ db, row, canEdit, comments, onClose }: CardDialogPr
                             <div className="min-w-0 rounded-lg border border-neutral-100 dark:border-neutral-800">
                                 <CellRenderer
                                     dbId={db.id}
+                                    people={db.people}
                                     property={property}
                                     value={cellValue(row, property.id)}
                                     canEdit={canEdit}
@@ -71,6 +72,15 @@ export function CardDialog({ db, row, canEdit, comments, onClose }: CardDialogPr
                             </div>
                         </div>
                     ))}
+                    {canEdit && !db.properties.some((p) => p.type === "PERSON") && (
+                        <button
+                            onClick={() => db.addProperty("Responsável", "PERSON")}
+                            className="flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        >
+                            <UserPlus className="h-3.5 w-3.5" />
+                            Adicionar responsável
+                        </button>
+                    )}
                 </div>
 
                 <CommentsPanel {...comments} rowId={row.id} />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { DatabaseData, DbProperty, DbRow, DbView, PropertyConfig, PropertyType, SelectOption } from "@/types/database";
+import type { DatabaseData, DbProperty, DbRow, DbView, Person, PropertyConfig, PropertyType, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
 
 export function cellValue(row: DbRow, propertyId: string): unknown {
@@ -15,7 +15,7 @@ function withValue(row: DbRow, propertyId: string, value: unknown): DbRow {
 export type DatabaseController = ReturnType<typeof useDatabase>;
 
 /** Estado único da tabela, compartilhado por todas as visões. */
-export function useDatabase(initial: DatabaseData) {
+export function useDatabase(initial: DatabaseData, people: Person[]) {
     const [properties, setProperties] = useState<DbProperty[]>(initial.properties);
     const [rows, setRows] = useState<DbRow[]>(initial.rows);
     const [views, setViews] = useState<DbView[]>(initial.views);
@@ -40,6 +40,7 @@ export function useDatabase(initial: DatabaseData) {
 
     return {
         id: initial.id,
+        people,
         properties,
         rows,
         views,
@@ -70,8 +71,8 @@ export function useDatabase(initial: DatabaseData) {
             return send("PATCH", "/rows", { rowId, propertyId, value, rowIds });
         },
 
-        async addProperty() {
-            const property = await send<DbProperty>("POST", "/properties", { name: "Propriedade", type: "TEXT" });
+        async addProperty(name = "Propriedade", type: PropertyType = "TEXT") {
+            const property = await send<DbProperty>("POST", "/properties", { name, type });
             if (property) setProperties((prev) => [...prev, property]);
         },
 
