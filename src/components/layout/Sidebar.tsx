@@ -21,6 +21,7 @@ import {
 import { clsx } from "clsx";
 import { useSession, signOut } from "next-auth/react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Logo } from "@/components/ui/Logo";
 import { Popover } from "@/components/ui/Popover";
 import { SidebarPageTree } from "./SidebarPageTree";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -148,7 +149,10 @@ export function Sidebar() {
                 !drawerOpen && "invisible -translate-x-full"
             )}
         >
-            {}
+            <Link href="/inicio" className="flex items-end gap-1.5 px-4 pt-4 pb-2 text-sm leading-none font-semibold">
+                <Logo className="h-6" />
+                Planno
+            </Link>
             <div ref={menuRef} className="border-b border-neutral-200 dark:border-neutral-800">
                 <button
                     onClick={() => setMenuOpen((v) => !v)}
