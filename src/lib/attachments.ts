@@ -1,6 +1,6 @@
-/** O Next.js corta pedidos acima de 10 MB, e o envio ocupa um pouco mais que o arquivo. */
-export const MAX_FILE_SIZE = 8 * 1024 * 1024;
-export const FILE_TOO_LARGE = "o arquivo passa do limite de 8 MB";
+/** A Vercel recusa pedidos acima de 4,5 MB, e o envio ocupa um pouco mais que o arquivo. */
+export const MAX_FILE_SIZE = 4 * 1024 * 1024;
+export const FILE_TOO_LARGE = "o arquivo passa do limite de 4 MB";
 
 /** Só estes abrem direto no navegador. Os outros são baixados: um SVG ou HTML pode conter código. */
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];

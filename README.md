@@ -1,0 +1,65 @@
+# Litto Planno
+
+Quadros, páginas e calendário para equipes.
+
+## Desenvolvimento
+
+1. Copie `.env.example` para `.env.local` e preencha o `AUTH_SECRET`.
+2. Rode:
+
+```bash
+docker compose up -d postgres
+npm install
+npm run db:deploy
+npm run dev
+```
+
+O app abre em http://localhost:3000. Depois de mudar o `prisma/schema.prisma`, crie a migration com `npm run db:migrate`.
+
+## Publicar na Vercel, com banco no Neon
+
+Preencha na Vercel `DATABASE_URL` (endereço do Neon com `-pooler`), `DATABASE_URL_UNPOOLED` (sem `-pooler`), `AUTH_SECRET`, `APP_URL`, `SMTP_URL` e `EMAIL_FROM`.
+
+Cada publicação em produção aplica as migrations sozinha. As de teste (preview) não aplicam: dê a elas um banco separado, para não mexerem nos dados reais.
+
+## Publicar em servidor próprio
+
+Você precisa de um servidor Linux com Docker (2 GB de memória e 20 GB de disco ou mais), um domínio e uma conta de envio de e-mail (SMTP).
+
+1. Aponte o domínio para o IP do servidor e libere as portas 80 e 443.
+2. No servidor, baixe o projeto, copie `.env.prod.example` para `.env.prod` e preencha.
+3. Suba:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
+
+O certificado HTTPS é criado sozinho no primeiro acesso, e as migrations rodam toda vez que o app inicia.
+
+Para atualizar, baixe a versão nova e rode o mesmo comando. Não troque o `POSTGRES_PASSWORD` depois da primeira subida: o banco continua com a senha antiga.
+
+Para ver o que está acontecendo:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f app
+```
+
+## Backup
+
+O banco inteiro, com os anexos, é copiado uma vez por dia para a pasta `backups`, em um arquivo por dia do mês (`dia-04.dump`). **Copie essa pasta para fora do servidor**: se ele for perdido, os backups vão junto.
+
+Para restaurar, o app precisa estar parado. Isto substitui os dados atuais pelos do backup:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod stop app backup
+```
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres pg_restore -U planno -d planno --clean --if-exists --single-transaction < backups/dia-04.dump
+```
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+```
+
+Em um servidor novo, suba o app uma vez antes de restaurar e não crie contas até terminar.

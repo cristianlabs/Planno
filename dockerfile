@@ -1,13 +1,16 @@
 FROM node:22
 
 WORKDIR /app
+RUN chown node:node /app
+USER node
 
-COPY package*.json ./
+COPY --chown=node:node package*.json ./
+RUN npm ci
 
-RUN npm install
+COPY --chown=node:node . .
+RUN npm run build
 
-COPY . .
-
+ENV NODE_ENV=production
 EXPOSE 3000
 
-CMD ["npm", "run", "dev"]
+CMD ["sh", "-c", "npm run db:deploy && exec npm start"]
