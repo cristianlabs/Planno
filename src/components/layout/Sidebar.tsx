@@ -1,0 +1,166 @@
+"use client";
+
+import { useEffect, useCallback } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+    Home,
+    Star,
+    Trash2,
+    Settings,
+    Plus,
+    ChevronDown,
+    Search,
+    CalendarDays,
+    LayoutGrid,
+    UserCircle,
+} from "lucide-react";
+import { clsx } from "clsx";
+import { useSession, signOut } from "next-auth/react";
+import { Avatar } from "@/components/ui/Avatar";
+import { SidebarPageTree } from "./SidebarPageTree";
+import { useWorkspaceStore } from "@/stores/workspace";
+import { usePagesStore } from "@/stores/pages";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+
+const NAV_ITEMS = [
+    { label: "Início", href: "/inicio", icon: Home },
+    { label: "Páginas", href: "/paginas-workspace", icon: LayoutGrid },
+    { label: "Favoritos", href: "/favoritos", icon: Star },
+    { label: "Calendário", href: "/calendario", icon: CalendarDays },
+    { label: "Lixeira", href: "/lixeira", icon: Trash2 },
+    { label: "Perfil", href: "/perfil", icon: UserCircle },
+    { label: "Configurações", href: "/configuracoes", icon: Settings },
+];
+
+declare global {
+    interface Window { __openSearch?: () => void; }
+}
+
+export function Sidebar() {
+    const pathname = usePathname();
+    const router = useRouter();
+    const { data: session } = useSession();
+    const { currentWorkspace, workspaces, setWorkspaces, setCurrentWorkspace } = useWorkspaceStore();
+    const { setPages, setLoading, addPage } = usePagesStore();
+
+    const workspace = currentWorkspace();
+
+    useEffect(() => {
+        fetch("/api/workspaces")
+            .then((r) => r.json())
+            .then((data) => {
+                if (Array.isArray(data)) {
+                    setWorkspaces(data);
+                    if (!useWorkspaceStore.getState().currentWorkspaceId && data[0]) {
+                        setCurrentWorkspace(data[0].id);
+                    }
+                }
+            });
+    }, [setWorkspaces, setCurrentWorkspace]);
+
+    const loadPages = useCallback(async (workspaceId: string) => {
+        setLoading(true);
+        const res = await fetch(`/api/pages?workspaceId=${workspaceId}`);
+        const data = await res.json();
+        if (Array.isArray(data)) setPages(data);
+        setLoading(false);
+    }, [setPages, setLoading]);
+
+    useEffect(() => {
+        if (workspace?.id) loadPages(workspace.id);
+    }, [workspace?.id, loadPages]);
+
+    async function handleNewPage(parentId?: string) {
+        if (!workspace) return;
+        const res = await fetch("/api/pages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ workspaceId: workspace.id, parentId }),
+        });
+        if (res.ok) {
+            const page = await res.json();
+            addPage({ ...page, deleted: false, _count: { children: 0, blocks: 0 } });
+            router.push(`/paginas/${page.id}`);
+        }
+    }
+
+    return (
+        <aside className="flex h-full w-60 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
+            {/* Workspace selector */}
+            <div className="flex items-center gap-2 border-b border-neutral-200 px-3 py-3 dark:border-neutral-800">
+                <div suppressHydrationWarning className="flex h-6 w-6 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">
+                    {workspace?.icon ?? workspace?.name?.[0]?.toUpperCase() ?? "T"}
+                </div>
+                <span suppressHydrationWarning className="flex-1 truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                    {workspace?.name ?? "TaskFlow"}
+                </span>
+                <ChevronDown className="h-4 w-4 text-neutral-400" />
+            </div>
+
+            {/* Nav */}
+            <nav className="flex flex-col gap-0.5 p-2">
+                {NAV_ITEMS.map(({ label, href, icon: Icon }) => (
+                    <Link
+                        key={href}
+                        href={href}
+                        className={clsx(
+                            "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                            pathname === href
+                                ? "bg-neutral-200 font-medium text-neutral-900 dark:bg-neutral-700 dark:text-neutral-100"
+                                : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                        )}
+                    >
+                        <Icon className="h-4 w-4" />
+                        {label}
+                    </Link>
+                ))}
+            </nav>
+
+            {/* Search button */}
+            <button
+                onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }))}
+                className="mx-2 mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+            >
+                <Search className="h-4 w-4" />
+                <span className="flex-1 text-left">Buscar…</span>
+                <kbd className="rounded bg-neutral-200 px-1 py-0.5 text-[10px] dark:bg-neutral-700">⌘K</kbd>
+            </button>
+
+            <div className="mx-2 my-1 border-t border-neutral-200 dark:border-neutral-800" />
+
+            {/* Pages section */}
+            <div className="flex flex-col flex-1 overflow-y-auto p-2">
+                <div className="mb-1 flex items-center justify-between px-2">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
+                        Páginas
+                    </span>
+                    <button
+                        onClick={() => handleNewPage()}
+                        className="rounded p-0.5 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
+                    >
+                        <Plus className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+
+                <SidebarPageTree onNewPage={handleNewPage} />
+            </div>
+
+            {/* User */}
+            {session?.user && (
+                <div className="border-t border-neutral-200 p-2 dark:border-neutral-800">
+                    <div className="flex items-center gap-1">
+                        <button
+                            onClick={() => signOut({ callbackUrl: "/login" })}
+                            className="flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                        >
+                            <Avatar name={session.user.name ?? "U"} src={session.user.image} size="sm" />
+                            <span className="flex-1 truncate text-left">{session.user.name}</span>
+                        </button>
+                        <NotificationBell />
+                    </div>
+                </div>
+            )}
+        </aside>
+    );
+}
