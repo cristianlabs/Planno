@@ -74,7 +74,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]"
+            className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[15vh]"
             onClick={onClose}
         >
             {/* backdrop */}

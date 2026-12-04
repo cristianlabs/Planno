@@ -151,7 +151,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
     }
 
     return (
-        <div className="mx-auto max-w-5xl px-8 pb-24 pt-16">
+        <div className="mx-auto max-w-5xl px-4 sm:px-8 pb-24 pt-8 sm:pt-16">
             {/* Icon */}
             <div className="relative mb-3">
                 {page.icon ? (

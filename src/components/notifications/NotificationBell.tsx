@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Bell } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
+import { Popover } from "@/components/ui/Popover";
 
 interface Notif {
   id: string;
@@ -35,15 +36,6 @@ export function NotificationBell() {
     return () => clearInterval(timer);
   }, [load]);
 
-  useEffect(() => {
-    if (!open) return;
-    function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
   async function markAllRead() {
     await fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
     setNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -63,6 +55,7 @@ export function NotificationBell() {
   return (
     <div ref={ref} className="relative">
       <button
+        aria-label="Notificações"
         onClick={() => { setOpen((v) => !v); if (!open) load(); }}
         className="relative flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
       >
@@ -75,7 +68,7 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute bottom-full left-0 z-50 mb-2 w-80 rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
+        <Popover anchorRef={ref} onClose={() => setOpen(false)} className="w-80 max-w-[calc(100vw-0.5rem)]">
           <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
             <span className="text-sm font-semibold">Notificações</span>
             {unread > 0 && (
@@ -119,7 +112,7 @@ export function NotificationBell() {
               ))
             )}
           </div>
-        </div>
+        </Popover>
       )}
     </div>
   );

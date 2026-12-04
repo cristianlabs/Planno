@@ -172,7 +172,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
     return (
         <div className="flex flex-col gap-4">
             {}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                     <button onClick={prevMonth} className="rounded-lg p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
                         <ChevronLeft className="h-4 w-4" />
@@ -206,7 +206,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                 {}
                 <div className="grid grid-cols-7 border-b border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
                     {DAY_NAMES.map((d) => (
-                        <div key={d} className="px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                        <div key={d} className="py-2 text-center text-xs font-semibold uppercase tracking-wide text-neutral-500">
                             {d}
                         </div>
                     ))}
@@ -222,7 +222,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                                 key={i}
                                 onClick={() => day && openNewEvent(day)}
                                 className={clsx(
-                                    "min-h-[90px] cursor-pointer p-1.5 transition-colors",
+                                    "min-h-[90px] min-w-0 cursor-pointer p-0.5 sm:p-1.5 transition-colors",
                                     day ? "hover:bg-neutral-50 dark:hover:bg-neutral-900/50" : "bg-neutral-50/50 dark:bg-neutral-900/20",
                                     !day && "cursor-default"
                                 )}
@@ -243,11 +243,11 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                                                     key={ev.id}
                                                     onClick={(e) => { e.stopPropagation(); openEditEvent(ev); }}
                                                     className={clsx(
-                                                        "truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium leading-tight",
+                                                        "truncate rounded px-1 py-0.5 sm:px-1.5 text-left text-[11px] font-medium leading-tight",
                                                         colorClass(ev.color)
                                                     )}
                                                 >
-                                                    {!ev.allDay && <span className="mr-1 opacity-70">{formatTime(ev.startAt)}</span>}
+                                                    {!ev.allDay && <span className="mr-1 hidden opacity-70 sm:inline">{formatTime(ev.startAt)}</span>}
                                                     {ev.title}
                                                 </button>
                                             ))}
@@ -316,7 +316,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                             </label>
 
                             {/* Dates */}
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid gap-3 sm:grid-cols-2">
                                 <div>
                                     <label className="mb-1 block text-xs font-medium text-neutral-500">Início *</label>
                                     <input

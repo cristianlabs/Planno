@@ -19,6 +19,6 @@ export function FreshPage({ renderId, children }: { renderId: string; children: 
         return () => { alreadyShown.add(renderId); };
     }, [stale, renderId, router]);
 
-    if (stale) return <p className="px-8 pt-16 text-center text-sm text-neutral-400">Carregando…</p>;
+    if (stale) return <p className="px-4 sm:px-8 pt-16 text-center text-sm text-neutral-400">Carregando…</p>;
     return children;
 }

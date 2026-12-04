@@ -97,3 +97,12 @@
 .planno-editor img.ProseMirror-selectednode {
     outline: 2px solid #2563eb;
 }
+
+/* O iPhone amplia a tela ao tocar em campos com letra menor que 16px. */
+@media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+        font-size: 1rem;
+    }
+}

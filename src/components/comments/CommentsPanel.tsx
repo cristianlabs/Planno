@@ -94,7 +94,7 @@ export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canMod
                             <button
                                 onClick={() => deleteComment(comment.id)}
                                 aria-label="Excluir comentário"
-                                className="h-fit rounded p-1 text-neutral-300 opacity-0 hover:text-red-500 focus-visible:opacity-100 group-hover:opacity-100"
+                                className="h-fit rounded p-1 text-neutral-300 opacity-0 hover:text-red-500 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                             >
                                 <Trash2 className="h-4 w-4" />
                             </button>

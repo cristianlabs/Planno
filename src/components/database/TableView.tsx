@@ -93,7 +93,7 @@ export function TableView({ db, rows, canEdit }: TableViewProps) {
                                         <button
                                             onClick={() => db.deleteRow(row.id)}
                                             className={clsx(
-                                                "shrink-0 rounded p-0.5 text-neutral-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                "shrink-0 rounded p-0.5 text-neutral-300 hover:text-red-500 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                                             )}
                                         >
                                             <Trash2 className="h-3.5 w-3.5" />

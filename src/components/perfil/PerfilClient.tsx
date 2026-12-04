@@ -100,7 +100,7 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
     const initial = name?.[0]?.toUpperCase() ?? "U";
 
     return (
-        <div className="mx-auto max-w-3xl px-8 pb-24 pt-12">
+        <div className="mx-auto max-w-3xl px-4 sm:px-8 pb-24 pt-8 sm:pt-12">
             {}
             <div className="mb-8 flex items-center gap-5">
                 <div className={clsx("flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl text-3xl font-bold text-white", AVATAR_COLORS[avatarColor])}>
@@ -122,7 +122,7 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
             </div>
 
             {/* Stats */}
-            <div className="mb-8 grid grid-cols-3 gap-4">
+            <div className="mb-8 grid gap-4 sm:grid-cols-3">
                 {[
                     { icon: Building2, label: "Workspaces", value: workspaces.length },
                     { icon: FileText, label: "Páginas criadas", value: pageCount },

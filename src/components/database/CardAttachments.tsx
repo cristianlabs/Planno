@@ -75,7 +75,7 @@ export function CardAttachments({ pageId, rowId, canEdit }: CardAttachmentsProps
                             <button
                                 onClick={() => remove(file)}
                                 aria-label={`Excluir ${file.name}`}
-                                className="rounded p-1.5 text-neutral-300 opacity-0 hover:text-red-500 focus-visible:opacity-100 group-hover:opacity-100"
+                                className="rounded p-1.5 text-neutral-300 opacity-0 hover:text-red-500 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                             >
                                 <Trash2 className="h-4 w-4" />
                             </button>

@@ -135,11 +135,11 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
   ];
 
   return (
-    <div className="mx-auto flex max-w-4xl gap-8 px-8 py-12">
+    <div className="mx-auto flex max-w-4xl flex-col gap-8 md:flex-row px-4 sm:px-8 py-8 sm:py-12">
       {/* Sidebar */}
-      <nav className="w-48 shrink-0">
+      <nav className="shrink-0 md:w-48">
         <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">Configurações</p>
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-wrap gap-0.5 md:flex-col">
           {tabs.map((t) => (
             <button
               key={t.key}
@@ -159,7 +159,7 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
       </nav>
 
       {/* Content */}
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         {tab === "perfil" && (
           <section>
             <h2 className="mb-6 text-xl font-semibold text-neutral-900 dark:text-neutral-100">Meu perfil</h2>
@@ -239,7 +239,7 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
             {canManage && (
               <div className="mb-8 rounded-xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-700 dark:bg-neutral-800/50">
                 <p className="mb-3 text-sm font-medium text-neutral-700 dark:text-neutral-300">Convidar membro</p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <input
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}

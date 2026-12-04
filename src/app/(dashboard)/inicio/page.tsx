@@ -35,7 +35,7 @@ export default async function InicioPage() {
   const firstName = session.user.name?.split(" ")[0] ?? "você";
 
   return (
-    <div className="mx-auto max-w-3xl px-8 py-12">
+    <div className="mx-auto max-w-3xl px-4 sm:px-8 py-8 sm:py-12">
       <h1 className="mb-8 text-3xl font-bold text-neutral-900 dark:text-neutral-100">
         {greeting}, {firstName} 👋
       </h1>

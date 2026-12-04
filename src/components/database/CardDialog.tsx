@@ -58,7 +58,7 @@ export function CardDialog({ db, row, canEdit, comments, onClose }: CardDialogPr
 
                 <div className="flex flex-col gap-3">
                     {db.properties.map((property) => (
-                        <div key={property.id} className="grid grid-cols-[8rem_1fr] items-start gap-2">
+                        <div key={property.id} className="grid grid-cols-[6rem_1fr] sm:grid-cols-[8rem_1fr] items-start gap-2">
                             <span className="truncate py-1 text-sm text-neutral-500">{property.name}</span>
                             <div className="min-w-0 rounded-lg border border-neutral-100 dark:border-neutral-800">
                                 <CellRenderer

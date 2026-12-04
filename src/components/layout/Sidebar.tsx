@@ -15,6 +15,7 @@ import {
     CalendarDays, CheckSquare,
     LayoutGrid,
     LogOut,
+    Menu,
     UserCircle,
 } from "lucide-react";
 import { clsx } from "clsx";
@@ -53,6 +54,10 @@ export function Sidebar() {
     const [newWorkspace, setNewWorkspace] = useState("");
     const [userMenuOpen, setUserMenuOpen] = useState(false);
     const userMenuRef = useRef<HTMLDivElement>(null);
+
+    // No celular, a barra é um menu. Ela guarda a tela em que foi aberta, então mudar de tela a fecha.
+    const [openedAt, setOpenedAt] = useState<string | null>(null);
+    const drawerOpen = openedAt === pathname;
 
     const workspace = currentWorkspace();
 
@@ -120,8 +125,29 @@ export function Sidebar() {
         }
     }
 
+    function openSearch() {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    }
+
     return (
-        <aside className="flex h-full w-60 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
+        <>
+        <header className="flex shrink-0 items-center gap-1 border-b border-neutral-200 bg-neutral-50 p-2 md:hidden dark:border-neutral-800 dark:bg-neutral-900">
+            <button onClick={() => setOpenedAt(pathname)} aria-label="Abrir menu" aria-expanded={drawerOpen} className="rounded-lg p-2">
+                <Menu className="h-5 w-5" />
+            </button>
+            <span className="flex-1 truncate text-sm font-semibold">{workspace?.name ?? "Litto Planno"}</span>
+            <button onClick={openSearch} aria-label="Buscar" className="rounded-lg p-2">
+                <Search className="h-5 w-5" />
+            </button>
+        </header>
+        {drawerOpen && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setOpenedAt(null)} />}
+        <aside
+            onClick={(e) => { if ((e.target as Element).closest("a")) setOpenedAt(null); }}
+            className={clsx(
+                "fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50 transition-[translate,visibility] md:visible md:static md:h-full md:w-60 md:translate-x-0 dark:border-neutral-800 dark:bg-neutral-900",
+                !drawerOpen && "invisible -translate-x-full"
+            )}
+        >
             {}
             <div ref={menuRef} className="border-b border-neutral-200 dark:border-neutral-800">
                 <button
@@ -192,7 +218,7 @@ export function Sidebar() {
 
             {}
             <button
-                onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }))}
+                onClick={openSearch}
                 className="mx-2 mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
             >
                 <Search className="h-4 w-4" />
@@ -255,6 +281,7 @@ export function Sidebar() {
                 </div>
             )}
         </aside>
+        </>
     );
 }
 

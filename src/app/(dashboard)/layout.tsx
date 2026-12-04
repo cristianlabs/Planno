@@ -9,7 +9,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <SearchProvider>
-      <div className="flex h-screen overflow-hidden">
+      <div className="flex h-dvh flex-col overflow-hidden md:flex-row">
         <Sidebar />
         <main className="flex-1 overflow-y-auto bg-white dark:bg-neutral-950">
           {children}

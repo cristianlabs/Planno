@@ -37,7 +37,7 @@ function PageNode({ page, depth, onNewPage }: PageNodeProps) {
             >
                 <button
                     onClick={() => setOpen((v) => !v)}
-                    className="flex h-4 w-4 shrink-0 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100"
+                    className="flex h-4 w-4 shrink-0 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:h-8 pointer-coarse:w-6 pointer-coarse:opacity-100"
                 >
                     {hasChildren ? (
                         <ChevronRight className={clsx("h-3 w-3 transition-transform", open && "rotate-90")} />
@@ -57,7 +57,7 @@ function PageNode({ page, depth, onNewPage }: PageNodeProps) {
 
                 <button
                     onClick={() => onNewPage(page.id)}
-                    className="ml-auto hidden h-4 w-4 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 group-hover:flex"
+                    className="ml-auto hidden h-4 w-4 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 hover:bg-neutral-200 dark:hover:bg-neutral-700 group-hover:flex pointer-coarse:flex pointer-coarse:h-8 pointer-coarse:w-8 pointer-coarse:opacity-100"
                 >
                     <Plus className="h-3 w-3" />
                 </button>

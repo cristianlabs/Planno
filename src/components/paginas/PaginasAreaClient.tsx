@@ -77,9 +77,9 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
     }
 
     return (
-        <div className="mx-auto max-w-5xl px-8 pb-24 pt-12">
+        <div className="mx-auto max-w-5xl px-4 sm:px-8 pb-24 pt-8 sm:pt-12">
             {/* Header */}
-            <div className="mb-8 flex items-start justify-between">
+            <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Páginas</h1>
                     <p className="mt-1 text-sm text-neutral-500">
@@ -107,7 +107,7 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
             </div>
 
             {/* Tabs + controls */}
-            <div className="mb-5 flex items-center gap-3">
+            <div className="mb-5 flex flex-wrap items-center gap-3">
                 <div className="flex gap-1 rounded-xl border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-800 dark:bg-neutral-900">
                     {([["workspace", "Workspace"], ["minhas", "Minhas páginas"], ["arquivadas", "Arquivadas"]] as [ActiveTab, string][]).map(([t, label]) => (
                         <button

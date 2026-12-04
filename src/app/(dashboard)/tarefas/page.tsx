@@ -53,7 +53,7 @@ export default async function TarefasPage() {
   ].filter((group) => group.tasks.length > 0);
 
   return (
-    <div className="mx-auto max-w-3xl px-8 py-12">
+    <div className="mx-auto max-w-3xl px-4 sm:px-8 py-8 sm:py-12">
       <div className="mb-8 flex items-center gap-3">
         <CheckSquare className="h-6 w-6 text-blue-600" />
         <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Minhas tarefas</h1>
