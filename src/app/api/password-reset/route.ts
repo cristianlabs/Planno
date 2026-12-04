@@ -1,16 +1,12 @@
-import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcrypt";
 import { after } from "next/server";
 import { sendMail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
+import { hashToken, newToken } from "@/lib/token";
 import { forgotPasswordSchema, resetPasswordSchema } from "@/lib/validations/auth";
 
 const VALID_FOR_MS = 60 * 60 * 1000;
 const MIN_INTERVAL_MS = 60 * 1000;
-
-function hashToken(token: string) {
-    return createHash("sha256").update(token).digest("hex");
-}
 
 async function sendResetLink(email: string) {
     const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true } });
@@ -21,7 +17,7 @@ async function sendResetLink(email: string) {
     });
     if (recent) return;
 
-    const token = randomBytes(32).toString("base64url");
+    const token = newToken();
     await prisma.passwordReset.create({
         data: { userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + VALID_FOR_MS) },
     });

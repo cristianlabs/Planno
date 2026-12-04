@@ -7,10 +7,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
 import { cadastroSchema, type CadastroSchema } from "@/lib/validations/auth";
+import { useWorkspaceStore } from "@/stores/workspace";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
-export function CadastroForm() {
+export function CadastroForm({ invite }: { invite?: { token: string; email: string } }) {
     const router = useRouter();
     const [serverError, setServerError] = useState("");
 
@@ -18,7 +19,10 @@ export function CadastroForm() {
         register,
         handleSubmit,
         formState: { errors, isSubmitting },
-    } = useForm<CadastroSchema>({ resolver: zodResolver(cadastroSchema) });
+    } = useForm<CadastroSchema>({
+        resolver: zodResolver(cadastroSchema),
+        defaultValues: { email: invite?.email, invite: invite?.token },
+    });
 
     async function onSubmit(data: CadastroSchema) {
         setServerError("");
@@ -29,12 +33,13 @@ export function CadastroForm() {
             body: JSON.stringify(data),
         });
 
+        const body = await res.json();
         if (!res.ok) {
-            const body = await res.json();
             setServerError(body.error ?? "Erro ao criar conta");
             return;
         }
 
+        useWorkspaceStore.getState().setCurrentWorkspace(body.workspaceId);
         await signIn("credentials", {
             email: data.email,
             password: data.password,
@@ -57,6 +62,7 @@ export function CadastroForm() {
                 label="Email"
                 type="email"
                 placeholder="voce@exemplo.com"
+                readOnly={!!invite}
                 error={errors.email?.message}
                 {...register("email")}
             />

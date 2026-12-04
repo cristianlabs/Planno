@@ -23,7 +23,7 @@ export default async function InicioPage() {
       select: { id: true, title: true, icon: true, updatedAt: true, workspace: { select: { name: true } } },
     }),
     prisma.page.findMany({
-      where: { workspaceId: { in: workspaceIds }, favorite: true, deleted: false, archived: false },
+      where: { workspaceId: { in: workspaceIds }, favorites: { some: { userId: session.user.id } }, deleted: false, archived: false },
       orderBy: { updatedAt: "desc" },
       take: 6,
       select: { id: true, title: true, icon: true, updatedAt: true, workspace: { select: { name: true } } },

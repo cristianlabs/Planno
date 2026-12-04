@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const emailSchema = z.string().trim().toLowerCase().email("Email inválido");
+export const emailSchema = z.string().trim().toLowerCase().email("Email inválido");
 
 export const passwordSchema = z
     .string()
@@ -17,6 +17,8 @@ export const cadastroSchema = z.object({
     name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
     email: emailSchema,
     password: passwordSchema,
+    /** Código do convite para um workspace, quando a pessoa veio por um. */
+    invite: z.string().optional(),
 });
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });

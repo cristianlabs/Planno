@@ -38,9 +38,6 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!page || !member) {
         return Response.json({ error: "Não encontrado" }, { status: 404 });
     }
-    if (member.role === "GUEST") {
-        return Response.json({ error: "Acesso negado" }, { status: 403 });
-    }
 
     const body = await req.json();
     const result = updatePageSchema.safeParse(body);
@@ -48,7 +45,20 @@ export async function PATCH(req: Request, { params }: Ctx) {
         return Response.json({ Errors: result.error.flatten().fieldErrors }, { status: 422 })
     }
 
-    const data = result.data;
+    const { favorite, ...data } = result.data;
+    const editsPage = Object.keys(data).length > 0;
+    if (editsPage && member.role === "GUEST") {
+        return Response.json({ error: "Acesso negado" }, { status: 403 });
+    }
+
+    // O favorito é de cada pessoa, por isso não altera a página.
+    if (favorite !== undefined) {
+        const key = { userId: session.user.id, pageId };
+        if (favorite) await prisma.favorite.upsert({ where: { userId_pageId: key }, create: key, update: {} });
+        else await prisma.favorite.deleteMany({ where: key });
+    }
+    if (!editsPage) return Response.json({ favorite });
+
     const updated = await prisma.page.update({
         where: { id: pageId },
         data: {
@@ -62,7 +72,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
         },
     });
 
-    return Response.json(updated);
+    return Response.json(favorite === undefined ? updated : { ...updated, favorite });
 }
 
 export async function DELETE(_req: Request, {params}: Ctx){

@@ -14,6 +14,7 @@ import {
     Search,
     CalendarDays, CheckSquare,
     LayoutGrid,
+    LogOut,
     UserCircle,
 } from "lucide-react";
 import { clsx } from "clsx";
@@ -49,6 +50,9 @@ export function Sidebar() {
 
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
+    const [newWorkspace, setNewWorkspace] = useState("");
+    const [userMenuOpen, setUserMenuOpen] = useState(false);
+    const userMenuRef = useRef<HTMLDivElement>(null);
 
     const workspace = currentWorkspace();
 
@@ -81,6 +85,25 @@ export function Sidebar() {
         // A página aberta é do workspace anterior; as outras telas só precisam se atualizar.
         if (pathname.startsWith("/paginas/")) router.push("/paginas-workspace");
         else router.refresh();
+    }
+
+    async function createWorkspace(e: React.FormEvent) {
+        e.preventDefault();
+        const name = newWorkspace.trim();
+        if (!name) return;
+        setNewWorkspace("");
+        const res = await fetch("/api/workspaces", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+        }).catch(() => null);
+        if (!res?.ok) {
+            setNewWorkspace(name);
+            return alert("Não foi possível criar o workspace.");
+        }
+        const created = await res.json();
+        setWorkspaces([...workspaces, { ...created, role: "OWNER" }]);
+        switchWorkspace(created.id);
     }
 
     async function handleNewPage(parentId?: string) {
@@ -128,6 +151,22 @@ export function Sidebar() {
                                 {w.id === workspace?.id && <Check className="h-4 w-4 text-blue-600" />}
                             </button>
                         ))}
+                        <form onSubmit={createWorkspace} className="mt-1 flex items-center gap-1 border-t border-neutral-100 pt-1 dark:border-neutral-800">
+                            <input
+                                value={newWorkspace}
+                                onChange={(e) => setNewWorkspace(e.target.value)}
+                                placeholder="Novo workspace"
+                                aria-label="Nome do novo workspace"
+                                className="min-w-0 flex-1 rounded-lg bg-transparent px-2 py-1.5 text-sm outline-none"
+                            />
+                            <button
+                                disabled={!newWorkspace.trim()}
+                                aria-label="Criar workspace"
+                                className="rounded-lg p-1.5 text-blue-600 hover:bg-neutral-100 disabled:text-neutral-300 dark:hover:bg-neutral-800"
+                            >
+                                <Plus className="h-4 w-4" />
+                            </button>
+                        </form>
                     </Popover>
                 )}
             </div>
@@ -183,9 +222,10 @@ export function Sidebar() {
             {/* User */}
             {session?.user && (
                 <div className="border-t border-neutral-200 p-2 dark:border-neutral-800">
-                    <div className="flex items-center gap-1">
+                    <div ref={userMenuRef} className="flex items-center gap-1">
                         <button
-                            onClick={() => signOut({ callbackUrl: "/login" })}
+                            onClick={() => setUserMenuOpen((v) => !v)}
+                            aria-expanded={userMenuOpen}
                             className="flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
                         >
                             <Avatar name={session.user.name ?? "U"} src={session.user.image} size="sm" />
@@ -193,6 +233,25 @@ export function Sidebar() {
                         </button>
                         <NotificationBell />
                     </div>
+                    {userMenuOpen && (
+                        <Popover anchorRef={userMenuRef} onClose={() => setUserMenuOpen(false)} className="w-56 p-1">
+                            <Link
+                                href="/perfil"
+                                onClick={() => setUserMenuOpen(false)}
+                                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                                <UserCircle className="h-4 w-4 text-neutral-500" />
+                                Meu perfil
+                            </Link>
+                            <button
+                                onClick={() => signOut({ callbackUrl: "/login" })}
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                                <LogOut className="h-4 w-4 text-neutral-500" />
+                                Sair
+                            </button>
+                        </Popover>
+                    )}
                 </div>
             )}
         </aside>

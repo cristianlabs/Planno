@@ -25,6 +25,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
           },
         },
       },
+      favorites: { where: { userId: session.user.id } },
       blocks: { where: { type: "TEXT" }, orderBy: { order: "asc" }, take: 1 },
     },
   });
@@ -50,7 +51,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
           title: page.title,
           icon: page.icon,
           cover: page.cover,
-          favorite: page.favorite,
+          favorite: page.favorites.length > 0,
           archived: page.archived,
           isDatabase: page.isDatabase,
         }}

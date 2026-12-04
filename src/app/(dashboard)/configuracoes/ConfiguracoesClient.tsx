@@ -18,7 +18,14 @@ const ROLE_ICONS: Record<string, React.ReactNode> = {
   GUEST: <User className="h-3.5 w-3.5 text-neutral-300" />,
 };
 
+interface Invite {
+  id: string;
+  email: string;
+  role: string;
+}
+
 interface Props {
+  invites: Invite[];
   user: { id: string; name: string; email: string; avatar: string | null };
   workspace: { id: string; name: string; icon: string | null; myRole: string };
   members: { id: string; role: string; joinedAt: string; user: { id: string; name: string; email: string; avatar: string | null } }[];
@@ -26,9 +33,11 @@ interface Props {
 
 type Tab = "perfil" | "workspace" | "membros";
 
-export function ConfiguracoesClient({ user, workspace, members: initialMembers }: Props) {
+export function ConfiguracoesClient({ user, workspace, members: initialMembers, invites: initialInvites }: Props) {
   const [tab, setTab] = useState<Tab>("perfil");
   const [members, setMembers] = useState(initialMembers);
+  const [invites, setInvites] = useState(initialInvites);
+  const [inviteLink, setInviteLink] = useState("");
 
   const [name, setName] = useState(user.name);
   const [nameSaving, setNameSaving] = useState(false);
@@ -75,6 +84,7 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers }
     if (!inviteEmail.trim()) return;
     setInviting(true);
     setInviteError("");
+    setInviteLink("");
     const res = await fetch(`/api/workspaces/${workspace.id}/members`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -82,13 +92,26 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers }
     });
     setInviting(false);
     if (res.ok) {
-      const m = await res.json();
-      setMembers((prev) => [...prev, m]);
+      const data = await res.json();
+      if (data.invite) {
+        setInvites((prev) => [...prev.filter((i) => i.id !== data.invite.id), data.invite]);
+        setInviteLink(data.link);
+      } else {
+        setMembers((prev) => [...prev, data]);
+        setInvites((prev) => prev.filter((i) => i.email !== data.user.email));
+      }
       setInviteEmail("");
     } else {
       const err = await res.json();
       setInviteError(err.error ?? "Erro ao convidar");
     }
+  }
+
+  async function cancelInvite(id: string) {
+    const res = await fetch(`/api/workspaces/${workspace.id}/invites/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) return setInviteError("Não foi possível cancelar o convite");
+    setInvites((prev) => prev.filter((i) => i.id !== id));
+    setInviteLink("");
   }
 
   async function removeMember(memberId: string) {
@@ -241,7 +264,19 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers }
                     {inviting ? "Convidando…" : "Convidar"}
                   </button>
                 </div>
-                {inviteError && <p className="mt-2 text-sm text-red-500">{inviteError}</p>}
+                {inviteError && <p role="alert" className="mt-2 text-sm text-red-500">{inviteError}</p>}
+                {inviteLink && (
+                  <div role="status" className="mt-3 text-sm text-neutral-600 dark:text-neutral-300">
+                    <p>Essa pessoa ainda não tem conta, então enviamos um convite. Se o e-mail não chegar, mande este link, que vale por 7 dias:</p>
+                    <input
+                      readOnly
+                      value={inviteLink}
+                      aria-label="Link do convite"
+                      onFocus={(e) => e.target.select()}
+                      className="mt-2 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900"
+                    />
+                  </div>
+                )}
               </div>
             )}
 
@@ -277,6 +312,21 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers }
                 </div>
               ))}
             </div>
+
+            {invites.length > 0 && (
+              <>
+                <h3 className="mb-2 mt-8 text-sm font-medium text-neutral-700 dark:text-neutral-300">Convites pendentes</h3>
+                <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-700">
+                  {invites.map((i) => (
+                    <li key={i.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                      <span className="min-w-0 flex-1 truncate">{i.email}</span>
+                      <span className="text-xs text-neutral-500">{ROLE_LABELS[i.role]}</span>
+                      <button onClick={() => cancelInvite(i.id)} className="text-xs text-red-500 hover:underline">Cancelar</button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </section>
         )}
       </div>

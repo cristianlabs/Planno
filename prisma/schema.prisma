@@ -54,6 +54,7 @@ model User {
     notifications    Notification[]
     calendarEvents   CalendarEvent[]
     passwordResets   PasswordReset[]
+    favorites        Favorite[]
 
     @@map("users")
 }
@@ -94,6 +95,7 @@ model Workspace {
     pages          Page[]
     calendarEvents CalendarEvent[]
     attachments    Attachment[]
+    invites        Invite[]
 
     @@map("workspaces")
 }
@@ -132,6 +134,20 @@ model WorkspaceMember {
     @@map("workspace_members")
 }
 
+/// Convite para quem ainda não tem conta. O código vai por e-mail; aqui fica só o hash dele.
+model Invite {
+    id          String        @id @default(cuid())
+    email       String
+    role        WorkspaceRole
+    tokenHash   String        @unique @map("token_hash")
+    workspaceId String        @map("workspace_id")
+    workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+    expiresAt   DateTime      @map("expires_at")
+
+    @@unique([workspaceId, email])
+    @@map("invites")
+}
+
 enum PropertyType {
     TITLE
     TEXT
@@ -158,7 +174,6 @@ model Page {
     title      String    @default("Sem título")
     icon       String?
     cover      String?
-    favorite   Boolean   @default(false)
     archived   Boolean   @default(false)
     deleted    Boolean   @default(false)
     isDatabase Boolean   @default(false) @map("is_database")
@@ -181,11 +196,22 @@ model Page {
     database       Database?
     comments       Comment[]
     calendarEvents CalendarEvent[]
+    favorites      Favorite[]
 
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 
     @@map("pages")
+}
+
+model Favorite {
+    userId String @map("user_id")
+    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+    pageId String @map("page_id")
+    page   Page   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+    @@id([userId, pageId])
+    @@map("favorites")
 }
 
 model Comment {

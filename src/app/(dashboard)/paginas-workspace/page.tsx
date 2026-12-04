@@ -19,11 +19,13 @@ export default async function PaginasWorkspacePage() {
   const workspaceId = await getCurrentWorkspaceId(session.user.id);
   if (!workspaceId) redirect("/inicio");
 
+  const favorites = { where: { userId: session.user.id } };
+
   // Workspace pages (with parent = null → root pages)
   const workspacePages = await prisma.page.findMany({
     where: { workspaceId, deleted: false, archived: false, parentId: null },
     orderBy: { updatedAt: "desc" },
-    include: { _count: { select: { children: true } } },
+    include: { favorites, _count: { select: { children: true } } },
   });
 
   // "Unitárias" = pages created by this user across all workspaces, no parent
@@ -31,6 +33,7 @@ export default async function PaginasWorkspacePage() {
     where: { createdById: session.user.id, deleted: false, archived: false, parentId: null },
     orderBy: { updatedAt: "desc" },
     include: {
+      favorites,
       workspace: { select: { id: true, name: true, icon: true } },
       _count: { select: { children: true } },
     },
@@ -39,7 +42,7 @@ export default async function PaginasWorkspacePage() {
   const archivedPages = await prisma.page.findMany({
     where: { workspaceId, deleted: false, archived: true },
     orderBy: { updatedAt: "desc" },
-    include: { _count: { select: { children: true } } },
+    include: { favorites, _count: { select: { children: true } } },
   });
 
   return (
@@ -47,17 +50,17 @@ export default async function PaginasWorkspacePage() {
       workspaces={memberships.map((m) => ({ ...m.workspace, role: m.role }))}
       currentWorkspaceId={workspaceId}
       workspacePages={workspacePages.map((p) => ({
-        id: p.id, title: p.title, icon: p.icon, favorite: p.favorite,
+        id: p.id, title: p.title, icon: p.icon, favorite: p.favorites.length > 0,
         isDatabase: p.isDatabase, updatedAt: p.updatedAt.toISOString(),
         childCount: p._count.children,
       }))}
       archivedPages={archivedPages.map((p) => ({
-        id: p.id, title: p.title, icon: p.icon, favorite: p.favorite,
+        id: p.id, title: p.title, icon: p.icon, favorite: p.favorites.length > 0,
         isDatabase: p.isDatabase, updatedAt: p.updatedAt.toISOString(),
         childCount: p._count.children,
       }))}
       myPages={myPages.map((p) => ({
-        id: p.id, title: p.title, icon: p.icon, favorite: p.favorite,
+        id: p.id, title: p.title, icon: p.icon, favorite: p.favorites.length > 0,
         isDatabase: p.isDatabase, updatedAt: p.updatedAt.toISOString(),
         childCount: p._count.children,
         workspace: p.workspace,

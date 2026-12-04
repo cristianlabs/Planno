@@ -21,10 +21,10 @@ export async function GET(req: Request) {
     }
     const pages = await prisma.page.findMany({
         where:{workspaceId},
-        select:{id:true, title:true, icon:true, favorite:true, archived:true, deleted:true, parentId:true, createdAt:true, updatedAt:true,_count:{select:{children:true, blocks:true}}},
+        select:{id:true, title:true, icon:true, favorites:{where:{userId: session.user.id}}, archived:true, deleted:true, parentId:true, createdAt:true, updatedAt:true,_count:{select:{children:true, blocks:true}}},
         orderBy:{createdAt:"desc"},
     });
-    return Response.json(pages);
+    return Response.json(pages.map(({favorites, ...page}) => ({...page, favorite: favorites.length > 0})));
 }
 
 export async function POST(req: Request){

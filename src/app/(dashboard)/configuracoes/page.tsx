@@ -35,6 +35,15 @@ export default async function ConfiguracoesPage() {
 
   if (!user || !membership) redirect("/inicio");
 
+  const canManage = membership.role === "OWNER" || membership.role === "ADMIN";
+  const invites = canManage
+    ? await prisma.invite.findMany({
+        where: { workspaceId, expiresAt: { gt: new Date() } },
+        select: { id: true, email: true, role: true },
+        orderBy: { email: "asc" },
+      })
+    : [];
+
   return (
     <ConfiguracoesClient
       key={workspaceId}
@@ -45,6 +54,7 @@ export default async function ConfiguracoesPage() {
         icon: membership.workspace.icon,
         myRole: membership.role,
       }}
+      invites={invites}
       members={membership.workspace.members.map((m) => ({
         id: m.id,
         role: m.role,
