@@ -38,6 +38,12 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         setProperties((prev) => prev.map((p) => (p.id === id ? { ...p, ...data } : p)));
     }
 
+    function setOptions(property: DbProperty, options: SelectOption[]) {
+        const config = { ...property.config, options };
+        updateProperty(property.id, { config });
+        return send("PATCH", `/properties/${property.id}`, { config });
+    }
+
     return {
         id: initial.id,
         people,
@@ -85,15 +91,16 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             setRows((prev) => prev.map((r) => ({ ...r, values: r.values.filter((v) => v.propertyId !== id) })));
         },
 
-        async addOption(property: DbProperty, name: string) {
+        setOptions,
+
+        addOption(property: DbProperty, name: string) {
             const options = property.config?.options ?? [];
             const option: SelectOption = {
                 id: crypto.randomUUID(),
                 name,
                 color: SELECT_COLORS[options.length % SELECT_COLORS.length],
             };
-            const config = { ...property.config, options: [...options, option] };
-            if (await send("PATCH", `/properties/${property.id}`, { config })) updateProperty(property.id, { config });
+            return setOptions(property, [...options, option]);
         },
 
         async addBoard() {

@@ -12,6 +12,7 @@ import { Plus } from "lucide-react";
 import type { DbProperty, DbRow, SelectOption } from "@/types/database";
 import { SELECT_COLOR_CLASSES } from "@/types/database";
 import { Avatar } from "@/components/ui/Avatar";
+import { ColumnMenu } from "./ColumnMenu";
 import { formatDate, selectedPeople } from "./CellRenderer";
 import { cellValue, type DatabaseController } from "./useDatabase";
 import { clsx } from "clsx";
@@ -175,7 +176,19 @@ function KanbanBoard({ db, canEdit, status, onOpenCard }: KanbanViewProps & { st
         >
             <div className="flex items-start gap-3 overflow-x-auto pb-4">
                 {columns.map((column) => (
-                    <Column key={column.id} column={column} cardIds={board[column.id]}>
+                    <Column
+                        key={column.id}
+                        column={column}
+                        cardIds={board[column.id]}
+                        menu={canEdit && column.id !== NO_STATUS && (
+                            <ColumnMenu
+                                column={column}
+                                columns={options}
+                                cardCount={board[column.id].length}
+                                onChange={(next) => db.setOptions(status, next)}
+                            />
+                        )}
+                    >
                         {board[column.id].map((id) => {
                             const row = rowsById.get(id);
                             return row && (
@@ -208,7 +221,7 @@ function KanbanBoard({ db, canEdit, status, onOpenCard }: KanbanViewProps & { st
     );
 }
 
-function Column({ column, cardIds, children }: { column: SelectOption; cardIds: string[]; children: React.ReactNode }) {
+function Column({ column, cardIds, menu, children }: { column: SelectOption; cardIds: string[]; menu: React.ReactNode; children: React.ReactNode }) {
     const { setNodeRef } = useDroppable({ id: column.id });
 
     return (
@@ -218,6 +231,7 @@ function Column({ column, cardIds, children }: { column: SelectOption; cardIds: 
                     {column.name}
                 </span>
                 <span className="text-xs text-neutral-400">{cardIds.length}</span>
+                {menu}
             </h3>
             <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
                 {children}
