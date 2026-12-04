@@ -1,0 +1,121 @@
+"use client";
+
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Bell } from "lucide-react";
+import Link from "next/link";
+import { clsx } from "clsx";
+
+interface Notif {
+  id: string;
+  type: string;
+  read: boolean;
+  data: {
+    pageId?: string;
+    pageTitle?: string;
+    authorName?: string;
+    body?: string;
+  };
+  createdAt: string;
+}
+
+export function NotificationBell() {
+  const [notifs, setNotifs] = useState<Notif[]>([]);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/notifications");
+    if (res.ok) setNotifs(await res.json());
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!open) return;
+    function handler(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  async function markAllRead() {
+    await fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+    setNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
+  }
+
+  async function markRead(id: string) {
+    await fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [id] }) });
+    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  }
+
+  const unread = notifs.filter((n) => !n.read).length;
+
+  function formatDate(iso: string) {
+    return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => { setOpen((v) => !v); if (!open) load(); }}
+        className="relative flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+      >
+        <Bell className="h-4 w-4" />
+        {unread > 0 && (
+          <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[9px] font-bold text-white">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="absolute bottom-full left-0 z-50 mb-2 w-80 rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
+          <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
+            <span className="text-sm font-semibold">Notificações</span>
+            {unread > 0 && (
+              <button onClick={markAllRead} className="text-xs text-blue-600 hover:underline">
+                Marcar todas como lidas
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-80 overflow-y-auto">
+            {notifs.length === 0 ? (
+              <p className="px-4 py-6 text-center text-sm text-neutral-400">Nenhuma notificação</p>
+            ) : (
+              notifs.map((n) => (
+                <div
+                  key={n.id}
+                  className={clsx(
+                    "flex gap-3 border-b border-neutral-50 px-4 py-3 dark:border-neutral-800/50",
+                    !n.read && "bg-blue-50 dark:bg-blue-950/30"
+                  )}
+                >
+                  <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900">
+                    <Bell className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-neutral-700 dark:text-neutral-300">
+                      <span className="font-medium">{n.data.authorName}</span> mencionou você
+                      {n.data.pageTitle && (
+                        <> em <Link href={n.data.pageId ? `/paginas/${n.data.pageId}` : "#"} onClick={() => { markRead(n.id); setOpen(false); }} className="font-medium text-blue-600 hover:underline">{n.data.pageTitle}</Link></>
+                      )}
+                    </p>
+                    {n.data.body && (
+                      <p className="mt-0.5 truncate text-xs text-neutral-400">"{n.data.body}"</p>
+                    )}
+                    <p className="mt-1 text-[10px] text-neutral-400">{formatDate(n.createdAt)}</p>
+                  </div>
+                  {!n.read && (
+                    <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

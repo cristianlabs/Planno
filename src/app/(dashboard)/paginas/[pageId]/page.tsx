@@ -1,0 +1,62 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { notFound, redirect } from "next/navigation";
+import { PageEditor } from "@/components/pages/PageEditor";
+import type { DatabaseData } from "@/types/database";
+
+export default async function PagePage({ params }: { params: Promise<{ pageId: string }> }) {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+
+  const { pageId } = await params;
+
+  const page = await prisma.page.findUnique({
+    where: { id: pageId },
+    include: {
+      workspace: { include: { members: { where: { userId: session.user.id } } } },
+      database: {
+        include: {
+          properties: { orderBy: { order: "asc" } },
+          views: { orderBy: { order: "asc" } },
+          rows: {
+            orderBy: { order: "asc" },
+            include: { values: true },
+          },
+        },
+      },
+      blocks: { where: { type: "TEXT" }, orderBy: { order: "asc" }, take: 1 },
+    },
+  });
+
+  if (!page || !page.workspace.members[0]) notFound();
+
+  const member = page.workspace.members[0];
+  const canEdit = member.role !== "GUEST";
+
+  // Load all workspace members for @mention autocomplete
+  const allMembers = await prisma.workspaceMember.findMany({
+    where: { workspaceId: page.workspaceId },
+    include: { user: { select: { id: true, name: true } } },
+  });
+
+  return (
+    <PageEditor
+      page={{
+        id: page.id,
+        title: page.title,
+        icon: page.icon,
+        cover: page.cover,
+        favorite: page.favorite,
+        archived: page.archived,
+        isDatabase: page.isDatabase,
+      }}
+      canEdit={canEdit}
+      role={member.role}
+      initialContent={(page.blocks[0]?.content as object) ?? null}
+      database={page.database as DatabaseData | null}
+      currentUserId={session.user.id}
+      workspaceId={page.workspaceId}
+      workspaceMembers={allMembers.map((m) => ({ user: m.user }))}
+    />
+  );
+}

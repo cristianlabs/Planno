@@ -1,0 +1,303 @@
+"use client";
+
+import { useState } from "react";
+import { User, Building2, Users, Shield, Trash2, Crown, ChevronDown } from "lucide-react";
+import { clsx } from "clsx";
+
+const ROLE_LABELS: Record<string, string> = {
+  OWNER: "Proprietário",
+  ADMIN: "Administrador",
+  MEMBER: "Membro",
+  GUEST: "Convidado",
+};
+
+const ROLE_ICONS: Record<string, React.ReactNode> = {
+  OWNER: <Crown className="h-3.5 w-3.5 text-yellow-500" />,
+  ADMIN: <Shield className="h-3.5 w-3.5 text-blue-500" />,
+  MEMBER: <User className="h-3.5 w-3.5 text-neutral-400" />,
+  GUEST: <User className="h-3.5 w-3.5 text-neutral-300" />,
+};
+
+interface Props {
+  user: { id: string; name: string; email: string; avatar: string | null };
+  workspace: { id: string; name: string; icon: string | null; myRole: string };
+  members: { id: string; role: string; joinedAt: string; user: { id: string; name: string; email: string; avatar: string | null } }[];
+}
+
+type Tab = "perfil" | "workspace" | "membros";
+
+export function ConfiguracoesClient({ user, workspace, members: initialMembers }: Props) {
+  const [tab, setTab] = useState<Tab>("perfil");
+  const [members, setMembers] = useState(initialMembers);
+
+  const [name, setName] = useState(user.name);
+  const [nameSaving, setNameSaving] = useState(false);
+  const [nameSaved, setNameSaved] = useState(false);
+
+  const [wsName, setWsName] = useState(workspace.name);
+  const [wsSaving, setWsSaving] = useState(false);
+  const [wsSaved, setWsSaved] = useState(false);
+
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("MEMBER");
+  const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState("");
+
+  const canManage = workspace.myRole === "OWNER" || workspace.myRole === "ADMIN";
+
+  async function saveName() {
+    if (!name.trim() || name === user.name) return;
+    setNameSaving(true);
+    await fetch(`/api/users/${user.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name.trim() }),
+    });
+    setNameSaving(false);
+    setNameSaved(true);
+    setTimeout(() => setNameSaved(false), 2000);
+  }
+
+  async function saveWorkspace() {
+    if (!wsName.trim() || wsName === workspace.name) return;
+    setWsSaving(true);
+    await fetch(`/api/workspaces/${workspace.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: wsName.trim() }),
+    });
+    setWsSaving(false);
+    setWsSaved(true);
+    setTimeout(() => setWsSaved(false), 2000);
+  }
+
+  async function invite() {
+    if (!inviteEmail.trim()) return;
+    setInviting(true);
+    setInviteError("");
+    const res = await fetch(`/api/workspaces/${workspace.id}/members`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+    });
+    setInviting(false);
+    if (res.ok) {
+      const m = await res.json();
+      setMembers((prev) => [...prev, m]);
+      setInviteEmail("");
+    } else {
+      const err = await res.json();
+      setInviteError(err.error ?? "Erro ao convidar");
+    }
+  }
+
+  async function removeMember(memberId: string) {
+    await fetch(`/api/workspaces/${workspace.id}/members/${memberId}`, { method: "DELETE" });
+    setMembers((prev) => prev.filter((m) => m.id !== memberId));
+  }
+
+  async function changeRole(memberId: string, role: string) {
+    await fetch(`/api/workspaces/${workspace.id}/members/${memberId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role }),
+    });
+    setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, role } : m)));
+  }
+
+  const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
+    { key: "perfil", label: "Meu perfil", icon: <User className="h-4 w-4" /> },
+    { key: "workspace", label: "Workspace", icon: <Building2 className="h-4 w-4" /> },
+    { key: "membros", label: "Membros", icon: <Users className="h-4 w-4" /> },
+  ];
+
+  return (
+    <div className="mx-auto flex max-w-4xl gap-8 px-8 py-12">
+      {/* Sidebar */}
+      <nav className="w-48 shrink-0">
+        <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">Configurações</p>
+        <div className="flex flex-col gap-0.5">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={clsx(
+                "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
+                tab === t.key
+                  ? "bg-neutral-200 text-neutral-900 dark:bg-neutral-700 dark:text-neutral-100"
+                  : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              )}
+            >
+              {t.icon}
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {/* Content */}
+      <div className="flex-1">
+        {tab === "perfil" && (
+          <section>
+            <h2 className="mb-6 text-xl font-semibold text-neutral-900 dark:text-neutral-100">Meu perfil</h2>
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Nome</label>
+                <div className="flex gap-2">
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && saveName()}
+                    className="flex-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900"
+                  />
+                  <button
+                    onClick={saveName}
+                    disabled={nameSaving || name === user.name}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {nameSaved ? "Salvo!" : nameSaving ? "Salvando…" : "Salvar"}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">E-mail</label>
+                <input
+                  value={user.email}
+                  disabled
+                  className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700 dark:bg-neutral-800"
+                />
+                <p className="mt-1 text-xs text-neutral-400">O e-mail não pode ser alterado.</p>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {tab === "workspace" && (
+          <section>
+            <h2 className="mb-6 text-xl font-semibold text-neutral-900 dark:text-neutral-100">Workspace</h2>
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Nome do workspace</label>
+                <div className="flex gap-2">
+                  <input
+                    value={wsName}
+                    onChange={(e) => setWsName(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && saveWorkspace()}
+                    disabled={!canManage}
+                    className="flex-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 disabled:bg-neutral-50 disabled:text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:disabled:bg-neutral-800"
+                  />
+                  {canManage && (
+                    <button
+                      onClick={saveWorkspace}
+                      disabled={wsSaving || wsName === workspace.name}
+                      className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {wsSaved ? "Salvo!" : wsSaving ? "Salvando…" : "Salvar"}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Seu papel</label>
+                <div className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-800">
+                  {ROLE_ICONS[workspace.myRole]}
+                  <span>{ROLE_LABELS[workspace.myRole]}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {tab === "membros" && (
+          <section>
+            <h2 className="mb-6 text-xl font-semibold text-neutral-900 dark:text-neutral-100">Membros</h2>
+
+            {/* Invite */}
+            {canManage && (
+              <div className="mb-8 rounded-xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-700 dark:bg-neutral-800/50">
+                <p className="mb-3 text-sm font-medium text-neutral-700 dark:text-neutral-300">Convidar membro</p>
+                <div className="flex gap-2">
+                  <input
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && invite()}
+                    placeholder="email@exemplo.com"
+                    className="flex-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900"
+                  />
+                  <select
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value)}
+                    className="rounded-lg border border-neutral-200 bg-white px-2 py-2 text-sm outline-none dark:border-neutral-700 dark:bg-neutral-900"
+                  >
+                    <option value="ADMIN">Admin</option>
+                    <option value="MEMBER">Membro</option>
+                    <option value="GUEST">Convidado</option>
+                  </select>
+                  <button
+                    onClick={invite}
+                    disabled={inviting || !inviteEmail.trim()}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {inviting ? "Convidando…" : "Convidar"}
+                  </button>
+                </div>
+                {inviteError && <p className="mt-2 text-sm text-red-500">{inviteError}</p>}
+              </div>
+            )}
+
+            {/* Members list */}
+            <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-700">
+              {members.map((m) => (
+                <div key={m.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+                    {m.user.name?.[0]?.toUpperCase() ?? "?"}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{m.user.name}</p>
+                    <p className="text-xs text-neutral-400 truncate">{m.user.email}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {canManage && m.role !== "OWNER" && m.user.id !== user.id ? (
+                      <RoleSelect value={m.role} onChange={(r) => changeRole(m.id, r)} />
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs text-neutral-500">
+                        {ROLE_ICONS[m.role]}
+                        {ROLE_LABELS[m.role]}
+                      </span>
+                    )}
+                    {canManage && m.role !== "OWNER" && m.user.id !== user.id && (
+                      <button
+                        onClick={() => removeMember(m.id)}
+                        className="rounded p-1 text-neutral-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RoleSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="relative flex items-center gap-1">
+      {ROLE_ICONS[value]}
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="appearance-none bg-transparent pr-4 text-xs text-neutral-600 outline-none dark:text-neutral-400 cursor-pointer"
+      >
+        <option value="ADMIN">Admin</option>
+        <option value="MEMBER">Membro</option>
+        <option value="GUEST">Convidado</option>
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-0 h-3 w-3 text-neutral-400" />
+    </div>
+  );
+}

@@ -1,0 +1,51 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { redirect } from "next/navigation";
+import { ConfiguracoesClient } from "./ConfiguracoesClient";
+
+export const metadata = { title: "Configurações — TaskFlow" };
+
+export default async function ConfiguracoesPage() {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+
+  const [user, membership] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { id: true, name: true, email: true, avatar: true, createdAt: true },
+    }),
+    prisma.workspaceMember.findFirst({
+      where: { userId: session.user.id },
+      include: {
+        workspace: {
+          include: {
+            members: {
+              include: { user: { select: { id: true, name: true, email: true, avatar: true } } },
+              orderBy: { joinedAt: "asc" },
+            },
+          },
+        },
+      },
+    }),
+  ]);
+
+  if (!user || !membership) redirect("/inicio");
+
+  return (
+    <ConfiguracoesClient
+      user={{ id: user.id, name: user.name, email: user.email, avatar: user.avatar }}
+      workspace={{
+        id: membership.workspace.id,
+        name: membership.workspace.name,
+        icon: membership.workspace.icon,
+        myRole: membership.role,
+      }}
+      members={membership.workspace.members.map((m) => ({
+        id: m.id,
+        role: m.role,
+        joinedAt: m.joinedAt.toISOString(),
+        user: m.user,
+      }))}
+    />
+  );
+}

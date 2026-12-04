@@ -1,0 +1,35 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { redirect } from "next/navigation";
+import { PerfilClient } from "@/components/perfil/PerfilClient";
+
+export const metadata = { title: "Meu Perfil — TaskFlow" };
+
+export default async function PerfilPage() {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login");
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { id: true, name: true, email: true, avatar: true, bio: true, createdAt: true },
+  });
+  if (!user) redirect("/login");
+
+  const workspaces = await prisma.workspaceMember.findMany({
+    where: { userId: session.user.id },
+    include: { workspace: { select: { id: true, name: true, icon: true } } },
+    orderBy: { joinedAt: "asc" },
+  });
+
+  const pageCount = await prisma.page.count({
+    where: { createdById: session.user.id, deleted: false },
+  });
+
+  return (
+    <PerfilClient
+      user={user}
+      workspaces={workspaces.map((m) => ({ ...m.workspace, role: m.role }))}
+      pageCount={pageCount}
+    />
+  );
+}

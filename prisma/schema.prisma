@@ -1,4 +1,4 @@
-generator Client {
+generator client {
     provider = "prisma-client-js"
 }
 
@@ -143,6 +143,43 @@ model Page {
     updatedAt DateTime @updatedAt @map("updated_at")
 
     @@map("pages")
+}
+
+model Comment {
+    id        String           @id @default(cuid())
+    body      String
+    pageId    String           @map("page_id")
+    page      Page             @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    authorId  String           @map("author_id")
+    author    User             @relation("AuthoredComments", fields: [authorId], references: [id])
+    mentions  CommentMention[]
+    createdAt DateTime         @default(now()) @map("created_at")
+    updatedAt DateTime         @updatedAt @map("updated_at")
+
+    @@map("comments")
+}
+
+model CommentMention {
+    id        String  @id @default(cuid())
+    commentId String  @map("comment_id")
+    comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+    userId    String  @map("user_id")
+    user      User    @relation("MentionedIn", fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([commentId, userId])
+    @@map("comment_mentions")
+}
+
+model Notification {
+    id        String   @id @default(cuid())
+    userId    String   @map("user_id")
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    type      String
+    read      Boolean  @default(false)
+    data      Json
+    createdAt DateTime @default(now()) @map("created_at")
+
+    @@map("notifications")
 }
 
 model Database {

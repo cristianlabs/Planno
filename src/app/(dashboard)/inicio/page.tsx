@@ -1,0 +1,103 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import Link from "next/link";
+import { FileText, Star, Clock } from "lucide-react";
+
+export const metadata = { title: "Início — TaskFlow" };
+
+export default async function InicioPage() {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+
+  const memberships = await prisma.workspaceMember.findMany({
+    where: { userId: session.user.id },
+    select: { workspaceId: true },
+  });
+  const workspaceIds = memberships.map((m) => m.workspaceId);
+
+  const [recentPages, favoritePages] = await Promise.all([
+    prisma.page.findMany({
+      where: { workspaceId: { in: workspaceIds }, deleted: false, archived: false },
+      orderBy: { updatedAt: "desc" },
+      take: 8,
+      select: { id: true, title: true, icon: true, updatedAt: true, workspace: { select: { name: true } } },
+    }),
+    prisma.page.findMany({
+      where: { workspaceId: { in: workspaceIds }, favorite: true, deleted: false, archived: false },
+      orderBy: { updatedAt: "desc" },
+      take: 6,
+      select: { id: true, title: true, icon: true, updatedAt: true, workspace: { select: { name: true } } },
+    }),
+  ]);
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+  const firstName = session.user.name?.split(" ")[0] ?? "você";
+
+  return (
+    <div className="mx-auto max-w-3xl px-8 py-12">
+      <h1 className="mb-8 text-3xl font-bold text-neutral-900 dark:text-neutral-100">
+        {greeting}, {firstName} 👋
+      </h1>
+
+      {favoritePages.length > 0 && (
+        <section className="mb-10">
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-neutral-500 uppercase tracking-wide">
+            <Star className="h-4 w-4" />
+            Favoritos
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {favoritePages.map((page) => (
+              <Link
+                key={page.id}
+                href={`/paginas/${page.id}`}
+                className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2.5 text-sm transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-neutral-800 dark:hover:border-blue-700 dark:hover:bg-blue-950"
+              >
+                {page.icon ? (
+                  <span className="text-base">{page.icon}</span>
+                ) : (
+                  <FileText className="h-4 w-4 shrink-0 text-neutral-400" />
+                )}
+                <span className="truncate text-neutral-800 dark:text-neutral-200">
+                  {page.title || "Sem título"}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-neutral-500 uppercase tracking-wide">
+          <Clock className="h-4 w-4" />
+          Recentes
+        </div>
+        {recentPages.length === 0 ? (
+          <p className="text-sm text-neutral-400">Nenhuma página ainda. Crie uma na sidebar!</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            {recentPages.map((page) => (
+              <Link
+                key={page.id}
+                href={`/paginas/${page.id}`}
+                className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              >
+                {page.icon ? (
+                  <span className="text-base leading-none">{page.icon}</span>
+                ) : (
+                  <FileText className="h-4 w-4 shrink-0 text-neutral-400" />
+                )}
+                <span className="flex-1 truncate text-neutral-800 dark:text-neutral-200">
+                  {page.title || "Sem título"}
+                </span>
+                <span className="shrink-0 text-xs text-neutral-400">
+                  {page.workspace.name}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
