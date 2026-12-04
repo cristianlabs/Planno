@@ -1,0 +1,39 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import bcrypt from "bcrypt";
+
+type Ctx = { params: Promise<{ userId: string }> };
+
+export async function PATCH(req: Request, { params }: Ctx) {
+    const session = await auth();
+    if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
+
+    const { userId } = await params;
+    if (userId !== session.user.id) return Response.json({ error: "Proibido" }, { status: 403 });
+
+    const body = await req.json();
+    const data: Record<string, unknown> = {};
+
+    if (body.name !== undefined) {
+        if (!body.name?.trim()) return Response.json({ error: "Nome inválido" }, { status: 422 });
+        data.name = body.name.trim();
+    }
+    if (body.bio !== undefined) data.bio = body.bio ?? null;
+    if (body.avatar !== undefined) data.avatar = body.avatar ?? null;
+    if (body.newPassword !== undefined) {
+        if (!body.currentPassword) return Response.json({ error: "Senha atual obrigatória" }, { status: 422 });
+        const user = await prisma.user.findUnique({ where: { id: userId } });
+        if (!user) return Response.json({ error: "Usuário não encontrado" }, { status: 404 });
+        const valid = await bcrypt.compare(body.currentPassword, user.password);
+        if (!valid) return Response.json({ error: "Senha atual incorreta" }, { status: 422 });
+        data.password = await bcrypt.hash(body.newPassword, 12);
+    }
+
+    const user = await prisma.user.update({
+        where: { id: userId },
+        data,
+        select: { id: true, name: true, email: true, avatar: true, bio: true },
+    });
+
+    return Response.json(user);
+}
