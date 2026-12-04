@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FileText, Database, Star, ChevronRight, Plus, Search, Grid3x3, List } from "lucide-react";
+import { Columns, FileText, Database, Star, ChevronRight, Plus, Search, Grid3x3, List } from "lucide-react";
 import { clsx } from "clsx";
 import { usePagesStore } from "@/stores/pages";
 
@@ -50,16 +50,23 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
         (p.title || "Sem título").toLowerCase().includes(search.toLowerCase())
     );
 
-    async function createPage() {
+    async function createPage(board = false) {
         setCreating(true);
         const res = await fetch("/api/pages", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ workspaceId: currentWorkspaceId }),
+            body: JSON.stringify({ workspaceId: currentWorkspaceId, ...(board && { title: "Novo quadro" }) }),
         });
         if (res.ok) {
             const page = await res.json();
             addPage({ ...page, _count: { children: 0, blocks: 0 } });
+            if (board) {
+                await fetch(`/api/pages/${page.id}/database`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ template: "board" }),
+                });
+            }
             router.push(`/paginas/${page.id}`);
         }
         setCreating(false);
@@ -79,14 +86,24 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
                         {{ workspace: "Todas as páginas do workspace", minhas: "Páginas que você criou", arquivadas: "Abra uma página para desarquivá-la" }[tab]}
                     </p>
                 </div>
-                <button
-                    onClick={createPage}
-                    disabled={creating}
-                    className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                    <Plus className="h-4 w-4" />
-                    Nova página
-                </button>
+                <div className="flex gap-2">
+                    <button
+                        onClick={() => createPage(true)}
+                        disabled={creating}
+                        className="flex items-center gap-2 rounded-xl border border-neutral-200 px-4 py-2.5 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    >
+                        <Columns className="h-4 w-4" />
+                        Novo quadro
+                    </button>
+                    <button
+                        onClick={() => createPage()}
+                        disabled={creating}
+                        className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                        <Plus className="h-4 w-4" />
+                        Nova página
+                    </button>
+                </div>
             </div>
 
             {/* Tabs + controls */}
@@ -148,7 +165,7 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
                         {search ? "Nenhuma página encontrada" : tab === "arquivadas" ? "Nenhuma página arquivada" : "Nenhuma página ainda"}
                     </p>
                     {!search && tab !== "arquivadas" && (
-                        <button onClick={createPage} disabled={creating} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+                        <button onClick={() => createPage()} disabled={creating} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
                             Criar primeira página
                         </button>
                     )}

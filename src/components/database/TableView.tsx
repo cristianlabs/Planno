@@ -1,91 +1,18 @@
 "use client";
 
-import { useState, useCallback } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import type { DatabaseData, DbProperty, DbRow, PropertyType, PropertyConfig } from "@/types/database";
 import { CellRenderer } from "./CellRenderer";
 import { PropertyHeader } from "./PropertyMenu";
+import { cellValue, type DatabaseController } from "./useDatabase";
 import { clsx } from "clsx";
 
 interface TableViewProps {
-    db: DatabaseData;
+    db: DatabaseController;
     canEdit: boolean;
 }
 
-export function TableView({ db: initial, canEdit }: TableViewProps) {
-    const [properties, setProperties] = useState<DbProperty[]>(initial.properties);
-    const [rows, setRows] = useState<DbRow[]>(initial.rows);
-
-    const getCellValue = (row: DbRow, propertyId: string) =>
-        row.values.find((v) => v.propertyId === propertyId)?.value ?? null;
-
-    const setCellValue = useCallback(
-        async (rowId: string, propertyId: string, value: unknown) => {
-            // optimistic update
-            setRows((prev) =>
-                prev.map((r) => {
-                    if (r.id !== rowId) return r;
-                    const existing = r.values.find((v) => v.propertyId === propertyId);
-                    const values = existing
-                        ? r.values.map((v) => (v.propertyId === propertyId ? { ...v, value } : v))
-                        : [...r.values, { propertyId, value }];
-                    return { ...r, values };
-                })
-            );
-
-            await fetch(`/api/databases/${initial.id}/values`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ rowId, propertyId, value }),
-            });
-        },
-        [initial.id]
-    );
-
-    async function addRow() {
-        const res = await fetch(`/api/databases/${initial.id}/rows`, { method: "POST" });
-        if (res.ok) {
-            const row = await res.json();
-            setRows((prev) => [...prev, row]);
-        }
-    }
-
-    async function deleteRow(rowId: string) {
-        setRows((prev) => prev.filter((r) => r.id !== rowId));
-        await fetch(`/api/databases/${initial.id}/rows/${rowId}`, { method: "DELETE" });
-    }
-
-    async function addProperty() {
-        const res = await fetch(`/api/databases/${initial.id}/properties`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: "Propriedade", type: "TEXT" }),
-        });
-        if (res.ok) {
-            const prop = await res.json();
-            setProperties((prev) => [...prev, prop]);
-        }
-    }
-
-    function onRename(id: string, name: string) {
-        setProperties((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)));
-    }
-
-    function onChangeType(id: string, type: PropertyType) {
-        setProperties((prev) => prev.map((p) => (p.id === id ? { ...p, type } : p)));
-    }
-
-    function onDeleteProperty(id: string) {
-        setProperties((prev) => prev.filter((p) => p.id !== id));
-        setRows((prev) =>
-            prev.map((r) => ({ ...r, values: r.values.filter((v) => v.propertyId !== id) }))
-        );
-    }
-
-    function onUpdatePropertyConfig(propertyId: string, config: PropertyConfig) {
-        setProperties((prev) => prev.map((p) => (p.id === propertyId ? { ...p, config } : p)));
-    }
-
+export function TableView({ db, canEdit }: TableViewProps) {
+    const { properties, rows } = db;
     const titleProp = properties.find((p) => p.type === "TITLE")!;
     const otherProps = properties.filter((p) => p.type !== "TITLE");
 
@@ -99,11 +26,11 @@ export function TableView({ db: initial, canEdit }: TableViewProps) {
                             {titleProp && (
                                 <PropertyHeader
                                     property={titleProp}
-                                    dbId={initial.id}
+                                    dbId={db.id}
                                     canEdit={canEdit}
-                                    onRename={onRename}
-                                    onChangeType={onChangeType}
-                                    onDelete={onDeleteProperty}
+                                    onRename={db.renameProperty}
+                                    onChangeType={db.changePropertyType}
+                                    onDelete={db.removeProperty}
                                 />
                             )}
                         </th>
@@ -116,11 +43,11 @@ export function TableView({ db: initial, canEdit }: TableViewProps) {
                             >
                                 <PropertyHeader
                                     property={prop}
-                                    dbId={initial.id}
+                                    dbId={db.id}
                                     canEdit={canEdit}
-                                    onRename={onRename}
-                                    onChangeType={onChangeType}
-                                    onDelete={onDeleteProperty}
+                                    onRename={db.renameProperty}
+                                    onChangeType={db.changePropertyType}
+                                    onDelete={db.removeProperty}
                                 />
                             </th>
                         ))}
@@ -129,7 +56,7 @@ export function TableView({ db: initial, canEdit }: TableViewProps) {
                         {canEdit && (
                             <th className="px-2 py-2">
                                 <button
-                                    onClick={addProperty}
+                                    onClick={db.addProperty}
                                     className="flex items-center gap-1 rounded px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                                 >
                                     <Plus className="h-3.5 w-3.5" />
@@ -150,16 +77,16 @@ export function TableView({ db: initial, canEdit }: TableViewProps) {
                             <td className="border-r border-neutral-200 px-1 dark:border-neutral-800">
                                 <div className="flex items-center gap-1">
                                     <CellRenderer
-                                        dbId={initial.id}
+                                        dbId={db.id}
                                         property={titleProp}
-                                        value={getCellValue(row, titleProp?.id ?? "")}
+                                        value={cellValue(row, titleProp?.id ?? "")}
                                         canEdit={canEdit}
-                                        onChange={(v) => setCellValue(row.id, titleProp.id, v)}
-                                        onUpdatePropertyConfig={onUpdatePropertyConfig}
+                                        onChange={(v) => db.setCellValue(row.id, titleProp.id, v)}
+                                        onUpdatePropertyConfig={db.updatePropertyConfig}
                                     />
                                     {canEdit && (
                                         <button
-                                            onClick={() => deleteRow(row.id)}
+                                            onClick={() => db.deleteRow(row.id)}
                                             className={clsx(
                                                 "shrink-0 rounded p-0.5 text-neutral-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
                                             )}
@@ -174,12 +101,12 @@ export function TableView({ db: initial, canEdit }: TableViewProps) {
                             {otherProps.map((prop) => (
                                 <td key={prop.id} className="border-r border-neutral-200 px-1 dark:border-neutral-800">
                                     <CellRenderer
-                                        dbId={initial.id}
+                                        dbId={db.id}
                                         property={prop}
-                                        value={getCellValue(row, prop.id)}
+                                        value={cellValue(row, prop.id)}
                                         canEdit={canEdit}
-                                        onChange={(v) => setCellValue(row.id, prop.id, v)}
-                                        onUpdatePropertyConfig={onUpdatePropertyConfig}
+                                        onChange={(v) => db.setCellValue(row.id, prop.id, v)}
+                                        onUpdatePropertyConfig={db.updatePropertyConfig}
                                     />
                                 </td>
                             ))}
@@ -193,7 +120,7 @@ export function TableView({ db: initial, canEdit }: TableViewProps) {
             {/* Add row */}
             {canEdit && (
                 <button
-                    onClick={addRow}
+                    onClick={() => db.addRow()}
                     className="flex w-full items-center gap-2 border-b border-neutral-100 px-4 py-2 text-sm text-neutral-400 hover:bg-neutral-50 dark:border-neutral-800/50 dark:hover:bg-neutral-800/30"
                 >
                     <Plus className="h-4 w-4" />

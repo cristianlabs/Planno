@@ -49,13 +49,15 @@ export function Popover({ anchorRef, onClose, className, children }: PopoverProp
             if (!panelRef.current?.contains(target) && !anchorRef.current?.contains(target)) onCloseRef.current();
         }
         function onKeyDown(e: KeyboardEvent) {
-            if (e.key === "Escape") onCloseRef.current();
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            onCloseRef.current();
         }
         document.addEventListener("mousedown", onMouseDown);
-        document.addEventListener("keydown", onKeyDown);
+        document.addEventListener("keydown", onKeyDown, true);
         return () => {
             document.removeEventListener("mousedown", onMouseDown);
-            document.removeEventListener("keydown", onKeyDown);
+            document.removeEventListener("keydown", onKeyDown, true);
         };
     }, [anchorRef]);
 

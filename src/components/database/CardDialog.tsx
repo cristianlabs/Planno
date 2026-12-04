@@ -1,0 +1,77 @@
+"use client";
+
+import { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { Trash2, X } from "lucide-react";
+import type { DbRow } from "@/types/database";
+import { CellRenderer } from "./CellRenderer";
+import { cellValue, type DatabaseController } from "./useDatabase";
+
+interface CardDialogProps {
+    db: DatabaseController;
+    row: DbRow;
+    canEdit: boolean;
+    onClose: () => void;
+}
+
+export function CardDialog({ db, row, canEdit, onClose }: CardDialogProps) {
+    useEffect(() => {
+        function onKeyDown(e: KeyboardEvent) {
+            // Se um campo ou menu já tratou o Esc, a janela continua aberta.
+            if (e.key === "Escape" && !e.defaultPrevented) onClose();
+        }
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [onClose]);
+
+    function deleteCard() {
+        if (!confirm("Excluir este card? Esta ação não pode ser desfeita.")) return;
+        onClose();
+        db.deleteRow(row.id);
+    }
+
+    return createPortal(
+        <div
+            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-[10vh] backdrop-blur-sm"
+            onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Detalhes do card"
+                className="w-full max-w-xl rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+            >
+                <div className="mb-4 flex justify-end gap-1">
+                    {canEdit && (
+                        <button onClick={deleteCard} aria-label="Excluir card" className="rounded-lg p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/30">
+                            <Trash2 className="h-4 w-4" />
+                        </button>
+                    )}
+                    <button onClick={onClose} aria-label="Fechar" className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                    {db.properties.map((property) => (
+                        <div key={property.id} className="grid grid-cols-[8rem_1fr] items-start gap-2">
+                            <span className="truncate py-1 text-sm text-neutral-500">{property.name}</span>
+                            <div className="min-w-0 rounded-lg border border-neutral-100 dark:border-neutral-800">
+                                <CellRenderer
+                                    dbId={db.id}
+                                    property={property}
+                                    value={cellValue(row, property.id)}
+                                    canEdit={canEdit}
+                                    expanded={property.type === "TEXT"}
+                                    onChange={(v) => db.setCellValue(row.id, property.id, v)}
+                                    onUpdatePropertyConfig={db.updatePropertyConfig}
+                                />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+}

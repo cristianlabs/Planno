@@ -6,22 +6,29 @@ import { SELECT_COLOR_CLASSES } from "@/types/database";
 import { Popover } from "@/components/ui/Popover";
 import { clsx } from "clsx";
 
+/** "2026-12-04" → "04/12/2026", sem passar por fuso horário. */
+export function formatDate(value: string) {
+    return value.split("-").reverse().join("/");
+}
+
 interface CellProps {
     dbId: string;
     property: DbProperty;
     value: unknown;
     canEdit: boolean;
+    /** Mostra o texto inteiro, com quebras de linha. */
+    expanded?: boolean;
     onChange: (value: unknown) => void;
     onUpdatePropertyConfig?: (propertyId: string, config: PropertyConfig) => void;
 }
 
-export function CellRenderer({ dbId, property, value, canEdit, onChange, onUpdatePropertyConfig }: CellProps) {
+export function CellRenderer({ dbId, property, value, canEdit, expanded, onChange, onUpdatePropertyConfig }: CellProps) {
     switch (property.type) {
         case "TITLE":
         case "TEXT":
         case "URL":
         case "EMAIL":
-            return <TextCell value={value as string} canEdit={canEdit} onChange={onChange} />;
+            return <TextCell value={value as string} canEdit={canEdit} expanded={expanded} onChange={onChange} />;
         case "NUMBER":
             return <NumberCell value={value as number} canEdit={canEdit} onChange={onChange} />;
         case "CHECKBOX":
@@ -55,10 +62,10 @@ export function CellRenderer({ dbId, property, value, canEdit, onChange, onUpdat
     }
 }
 
-function TextCell({ value, canEdit, onChange }: { value: string; canEdit: boolean; onChange: (v: unknown) => void }) {
+function TextCell({ value, canEdit, expanded, onChange }: { value: string; canEdit: boolean; expanded?: boolean; onChange: (v: unknown) => void }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(value ?? "");
-    const inputRef = useRef<HTMLInputElement>(null);
+    const inputRef = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => { setDraft(value ?? ""); }, [value]);
     useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
@@ -71,7 +78,7 @@ function TextCell({ value, canEdit, onChange }: { value: string; canEdit: boolea
     if (!editing) {
         return (
             <div
-                className={clsx("min-h-[1.5rem] w-full truncate px-2 py-1 text-sm", canEdit && "cursor-text hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded")}
+                className={clsx("min-h-[1.75rem] w-full px-2 py-1 text-sm", expanded ? "whitespace-pre-wrap break-words" : "truncate", canEdit && "cursor-text hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded")}
                 onClick={() => canEdit && setEditing(true)}
             >
                 {value ?? ""}
@@ -80,13 +87,17 @@ function TextCell({ value, canEdit, onChange }: { value: string; canEdit: boolea
     }
 
     return (
-        <input
+        <textarea
             ref={inputRef}
+            rows={Math.max(expanded ? 3 : 1, draft.split("\n").length)}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") commit(); }}
-            className="w-full rounded border border-blue-500 bg-white px-2 py-1 text-sm outline-none dark:bg-neutral-900"
+            onKeyDown={(e) => {
+                // Shift+Enter quebra a linha
+                if ((e.key === "Enter" && !e.shiftKey) || e.key === "Escape") { e.preventDefault(); commit(); }
+            }}
+            className="block w-full resize-none rounded border border-blue-500 bg-white px-2 py-1 text-sm outline-none dark:bg-neutral-900"
         />
     );
 }
@@ -124,7 +135,7 @@ function NumberCell({ value, canEdit, onChange }: { value: number; canEdit: bool
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") commit(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); commit(); } }}
             className="w-full rounded border border-blue-500 bg-white px-2 py-1 text-right text-sm outline-none dark:bg-neutral-900"
         />
     );
@@ -155,7 +166,7 @@ function DateCell({ value, canEdit, onChange }: { value: string; canEdit: boolea
                     className="w-full bg-transparent text-sm outline-none"
                 />
             ) : (
-                <span className="text-sm">{value ? new Date(value).toLocaleDateString("pt-BR") : ""}</span>
+                <span className="text-sm">{value ? formatDate(String(value)) : ""}</span>
             )}
         </div>
     );

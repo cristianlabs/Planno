@@ -1,9 +1,10 @@
 import { auth } from "@/lib/auth";
+import { newStatusProperty } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 
 type Ctx = { params: Promise<{ pageId: string }> };
 
-export async function POST(_req: Request, { params }: Ctx) {
+export async function POST(req: Request, { params }: Ctx) {
     const session = await auth();
 
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
@@ -21,6 +22,9 @@ export async function POST(_req: Request, { params }: Ctx) {
 
     if (page.isDatabase) return Response.json({ error: "Já é um banco de dados" }, { status: 400 });
 
+    const { template } = await req.json().catch(() => ({}));
+    const isBoard = template === "board";
+
     const db = await prisma.$transaction(async (tx) => {
         await tx.page.update({ where: { id: pageId }, data: { isDatabase: true } });
 
@@ -31,12 +35,23 @@ export async function POST(_req: Request, { params }: Ctx) {
                     createMany: {
                         data: [
                             { name: "Nome", type: "TITLE", order: 0 },
+                            ...(isBoard
+                                ? [
+                                    newStatusProperty(1),
+                                    { name: "Descrição", type: "TEXT" as const, order: 2 },
+                                    { name: "Prazo", type: "DATE" as const, order: 3 },
+                                    { name: "Etiquetas", type: "MULTI_SELECT" as const, order: 4 },
+                                ]
+                                : []),
                         ],
                     },
                 },
                 views: {
                     createMany: {
-                        data: [{ name: "Tabela", type: "TABLE", order: 0 }],
+                        data: [
+                            ...(isBoard ? [{ name: "Quadro", type: "KANBAN" as const, order: 0 }] : []),
+                            { name: "Tabela", type: "TABLE", order: 1 },
+                        ],
                     },
                 },
             },

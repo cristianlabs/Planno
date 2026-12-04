@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Table2, Columns, Calendar, List } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Table2, Columns, Calendar, List, Plus } from "lucide-react";
 import type { DatabaseData, ViewType } from "@/types/database";
+import { KanbanView } from "./KanbanView";
 import { TableView } from "./TableView";
+import { useDatabase } from "./useDatabase";
 import { clsx } from "clsx";
 
 const VIEW_ICONS: Record<ViewType, React.ReactNode> = {
@@ -19,10 +22,17 @@ interface DatabasePageProps {
     canEdit: boolean;
 }
 
-export function DatabasePage({ db, canEdit }: DatabasePageProps) {
-    const [activeViewId, setActiveViewId] = useState(db.views[0]?.id ?? "");
+export function DatabasePage({ db: initial, canEdit }: DatabasePageProps) {
+    const router = useRouter();
+    const db = useDatabase(initial);
+    const [activeViewId, setActiveViewId] = useState(initial.views[0]?.id ?? "");
 
     const activeView = db.views.find((v) => v.id === activeViewId) ?? db.views[0];
+
+    async function addBoard() {
+        const view = await db.addBoard();
+        if (view) setActiveViewId(view.id);
+    }
 
     return (
         <div className="flex flex-col">
@@ -34,31 +44,40 @@ export function DatabasePage({ db, canEdit }: DatabasePageProps) {
                         onClick={() => setActiveViewId(view.id)}
                         className={clsx(
                             "flex items-center gap-1.5 rounded-t px-3 py-2 text-xs font-medium transition-colors",
-                            activeViewId === view.id
+                            activeView?.id === view.id
                                 ? "border-b-2 border-blue-600 text-blue-600"
                                 : "text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
                         )}
                     >
-                        {VIEW_ICONS[view.type as ViewType]}
+                        {VIEW_ICONS[view.type]}
                         {view.name}
                     </button>
                 ))}
+                {canEdit && !db.views.some((v) => v.type === "KANBAN") && (
+                    <button
+                        onClick={addBoard}
+                        className="flex items-center gap-1 px-2 py-2 text-xs text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100"
+                    >
+                        <Plus className="h-3.5 w-3.5" />
+                        Quadro
+                    </button>
+                )}
             </div>
 
-            {}
+            {db.failed && (
+                <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-400">
+                    Uma alteração não foi salva.{" "}
+                    <button onClick={() => router.refresh()} className="font-medium underline">
+                        Recarregar
+                    </button>
+                </p>
+            )}
+
             <div className="pt-2">
-                {(!activeView || activeView.type === "TABLE") && (
+                {activeView?.type === "KANBAN" ? (
+                    <KanbanView db={db} canEdit={canEdit} />
+                ) : (
                     <TableView db={db} canEdit={canEdit} />
-                )}
-                {activeView?.type === "KANBAN" && (
-                    <div className="px-4 py-12 text-center text-sm text-neutral-400">
-                        Visão Kanban — em breve
-                    </div>
-                )}
-                {activeView?.type === "CALENDAR" && (
-                    <div className="px-4 py-12 text-center text-sm text-neutral-400">
-                        Visão Calendário — em breve
-                    </div>
                 )}
             </div>
         </div>
