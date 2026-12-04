@@ -6,6 +6,35 @@ datasource db {
     provider = "postgresql"
 }
 
+enum WorkspaceRole {
+    OWNER
+    ADMIN
+    MEMBER
+    GUEST
+}
+
+enum BlockType {
+    TEXT
+    HEADING_1
+    HEADING_2
+    HEADING_3
+    CHECKLIST
+    IMAGE
+    VIDEO
+    PDF
+    TABLE
+    CODE
+    QUOTE
+    DIVIDER
+    CALLOUT
+    COLUMNS
+    TOGGLE
+    DATABASE
+    EMBED
+    BOOKMARK
+    BUTTON
+}
+
 model User {
     id        String   @id @default(cuid())
     name      String
@@ -26,4 +55,39 @@ model User {
     calendarEvents   CalendarEvent[]
 
     @@map("users")
+}
+
+model Page {
+    id         String    @id @default(cuid())
+    title      String    @default("Sem título")
+    icon       String?
+    cover      String?
+    favorite   Boolean   @default(false)
+    archived   Boolean   @default(false)
+    deleted    Boolean   @default(false)
+    isDatabase Boolean   @default(false) @map("is_database")
+    deletedAt  DateTime? @map("deleted_at")
+
+    workspaceId String    @map("workspace_id")
+    workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+    parentId String? @map("parent_id")
+    parent   Page?   @relation("SubPages", fields: [parentId], references: [id], onDelete: Cascade)
+    children Page[]  @relation("SubPages")
+
+    createdById String @map("created_by_id")
+    createdBy   User   @relation("CreatedPages", fields: [createdById], references: [id])
+
+    updatedById String? @map("updated_by_id")
+    updatedBy   User?   @relation("UpdatedPages", fields: [updatedById], references: [id])
+
+    blocks         Block[]
+    database       Database?
+    comments       Comment[]
+    calendarEvents CalendarEvent[]
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@map("pages")
 }
