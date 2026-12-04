@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useId, useState } from "react";
 import {
     closestCorners, DndContext, DragOverlay, KeyboardCode, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor,
     useDroppable, useSensor, useSensors,
@@ -11,7 +11,6 @@ import { CSS } from "@dnd-kit/utilities";
 import { Plus } from "lucide-react";
 import type { DbProperty, DbRow, SelectOption } from "@/types/database";
 import { SELECT_COLOR_CLASSES } from "@/types/database";
-import { CardDialog } from "./CardDialog";
 import { formatDate } from "./CellRenderer";
 import { cellValue, type DatabaseController } from "./useDatabase";
 import { clsx } from "clsx";
@@ -24,9 +23,10 @@ type Board = Record<string, string[]>;
 interface KanbanViewProps {
     db: DatabaseController;
     canEdit: boolean;
+    onOpenCard: (rowId: string) => void;
 }
 
-export function KanbanView({ db, canEdit }: KanbanViewProps) {
+export function KanbanView({ db, canEdit, onOpenCard }: KanbanViewProps) {
     const status = db.properties.find((p) => p.type === "SELECT");
 
     if (!status) {
@@ -36,7 +36,7 @@ export function KanbanView({ db, canEdit }: KanbanViewProps) {
             </p>
         );
     }
-    return <KanbanBoard db={db} canEdit={canEdit} status={status} />;
+    return <KanbanBoard db={db} canEdit={canEdit} status={status} onOpenCard={onOpenCard} />;
 }
 
 function groupRows(rows: DbRow[], status: DbProperty, options: SelectOption[]): Board {
@@ -84,18 +84,15 @@ const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
     return target && { x: target.left + 8, y: target.top + 40 };
 };
 
-function KanbanBoard({ db, canEdit, status }: KanbanViewProps & { status: DbProperty }) {
+function KanbanBoard({ db, canEdit, status, onOpenCard }: KanbanViewProps & { status: DbProperty }) {
     const dndId = useId();
     const [draft, setDraft] = useState<Board | null>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
-    const [openId, setOpenId] = useState<string | null>(null);
-    const closeCard = useCallback(() => setOpenId(null), []);
 
     const options = status.config?.options ?? [];
     const board = draft ?? groupRows(db.rows, status, options);
     const rowsById = new Map(db.rows.map((r) => [r.id, r]));
     const titleId = db.properties.find((p) => p.type === "TITLE")?.id ?? "";
-    const openRow = openId ? rowsById.get(openId) : undefined;
     const draggingRow = draggingId ? rowsById.get(draggingId) : undefined;
 
     const columns = [
@@ -166,51 +163,47 @@ function KanbanBoard({ db, canEdit, status }: KanbanViewProps & { status: DbProp
     }
 
     return (
-        <>
-            <DndContext
-                id={dndId}
-                sensors={sensors}
-                collisionDetection={detectCollision}
-                onDragStart={({ active }) => { setDraft(board); setDraggingId(String(active.id)); }}
-                onDragOver={onDragOver}
-                onDragEnd={onDragEnd}
-                onDragCancel={stopDragging}
-            >
-                <div className="flex items-start gap-3 overflow-x-auto pb-4">
-                    {columns.map((column) => (
-                        <Column key={column.id} column={column} cardIds={board[column.id]}>
-                            {board[column.id].map((id) => {
-                                const row = rowsById.get(id);
-                                return row && (
-                                    <SortableCard key={id} id={id} canEdit={canEdit} onOpen={() => setOpenId(id)}>
-                                        <CardFace db={db} row={row} titleId={titleId} />
-                                    </SortableCard>
-                                );
-                            })}
-                            {canEdit && <InlineAdd label="Adicionar card" onAdd={(title) => addCard(column.id, title)} />}
-                        </Column>
-                    ))}
-                    {canEdit && (
-                        <div className="w-64 shrink-0">
-                            <InlineAdd label="Adicionar coluna" onAdd={(name) => db.addOption(status, name)} />
-                        </div>
-                    )}
-                </div>
+        <DndContext
+            id={dndId}
+            sensors={sensors}
+            collisionDetection={detectCollision}
+            onDragStart={({ active }) => { setDraft(board); setDraggingId(String(active.id)); }}
+            onDragOver={onDragOver}
+            onDragEnd={onDragEnd}
+            onDragCancel={stopDragging}
+        >
+            <div className="flex items-start gap-3 overflow-x-auto pb-4">
+                {columns.map((column) => (
+                    <Column key={column.id} column={column} cardIds={board[column.id]}>
+                        {board[column.id].map((id) => {
+                            const row = rowsById.get(id);
+                            return row && (
+                                <SortableCard key={id} id={id} canEdit={canEdit} onOpen={() => onOpenCard(id)}>
+                                    <CardFace db={db} row={row} titleId={titleId} />
+                                </SortableCard>
+                            );
+                        })}
+                        {canEdit && <InlineAdd label="Adicionar card" onAdd={(title) => addCard(column.id, title)} />}
+                    </Column>
+                ))}
+                {canEdit && (
+                    <div className="w-64 shrink-0">
+                        <InlineAdd label="Adicionar coluna" onAdd={(name) => db.addOption(status, name)} />
+                    </div>
+                )}
+            </div>
 
-                <DragOverlay>
-                    {draggingRow && (
-                        // A rotação fica no elemento interno: no externo, ela altera a área medida e confunde o teclado.
-                        <div>
-                            <div className={clsx(CARD_CLASS, "rotate-2 shadow-lg")}>
-                                <CardFace db={db} row={draggingRow} titleId={titleId} />
-                            </div>
+            <DragOverlay>
+                {draggingRow && (
+                    // A rotação fica no elemento interno: no externo, ela altera a área medida e confunde o teclado.
+                    <div>
+                        <div className={clsx(CARD_CLASS, "rotate-2 shadow-lg")}>
+                            <CardFace db={db} row={draggingRow} titleId={titleId} />
                         </div>
-                    )}
-                </DragOverlay>
-            </DndContext>
-
-            {openRow && <CardDialog db={db} row={openRow} canEdit={canEdit} onClose={closeCard} />}
-        </>
+                    </div>
+                )}
+            </DragOverlay>
+        </DndContext>
     );
 }
 

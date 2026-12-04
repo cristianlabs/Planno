@@ -20,7 +20,13 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const { count } = await prisma.databaseRow.deleteMany({ where: { id: rowId, databaseId: dbId } });
-    if (count === 0) return Response.json({ error: "Não encontrado" }, { status: 404 });
+    const row = await prisma.databaseRow.findFirst({ where: { id: rowId, databaseId: dbId }, select: { id: true } });
+    if (!row) return Response.json({ error: "Não encontrado" }, { status: 404 });
+
+    // As notificações guardam trechos dos comentários do card, então somem junto com ele.
+    await prisma.$transaction([
+        prisma.notification.deleteMany({ where: { data: { path: ["rowId"], equals: rowId } } }),
+        prisma.databaseRow.deleteMany({ where: { id: rowId } }),
+    ]);
     return Response.json({ ok: true });
 }

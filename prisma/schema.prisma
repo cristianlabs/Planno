@@ -150,6 +150,8 @@ model Comment {
     body      String
     pageId    String           @map("page_id")
     page      Page             @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    rowId     String?          @map("row_id") // preenchido quando o comentário é de um card
+    row       DatabaseRow?     @relation(fields: [rowId], references: [id], onDelete: Cascade)
     authorId  String           @map("author_id")
     author    User             @relation("AuthoredComments", fields: [authorId], references: [id])
     mentions  CommentMention[]
@@ -215,6 +217,7 @@ model DatabaseRow {
     database   Database        @relation(fields: [databaseId], references: [id], onDelete: Cascade)
     order      Int             @default(0)
     values     DatabaseValue[]
+    comments   Comment[]
     createdAt  DateTime        @default(now()) @map("created_at")
     updatedAt  DateTime        @updatedAt @map("updated_at")
 

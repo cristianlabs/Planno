@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Table2, Columns, Calendar, List, Plus } from "lucide-react";
 import type { DatabaseData, ViewType } from "@/types/database";
+import type { CommentsPanelProps } from "@/components/comments/CommentsPanel";
+import { CardDialog } from "./CardDialog";
 import { KanbanView } from "./KanbanView";
 import { TableView } from "./TableView";
 import { useDatabase } from "./useDatabase";
@@ -20,14 +22,21 @@ const VIEW_ICONS: Record<ViewType, React.ReactNode> = {
 interface DatabasePageProps {
     db: DatabaseData;
     canEdit: boolean;
+    comments: CommentsPanelProps;
 }
 
-export function DatabasePage({ db: initial, canEdit }: DatabasePageProps) {
+export function DatabasePage({ db: initial, canEdit, comments }: DatabasePageProps) {
     const router = useRouter();
     const db = useDatabase(initial);
     const [activeViewId, setActiveViewId] = useState(initial.views[0]?.id ?? "");
 
     const activeView = db.views.find((v) => v.id === activeViewId) ?? db.views[0];
+
+    // O card aberto fica na URL, para as notificações levarem direto a ele.
+    const cardId = useSearchParams().get("card");
+    const openRow = db.rows.find((r) => r.id === cardId);
+    const openCard = useCallback((id: string) => window.history.replaceState(null, "", `?card=${id}`), []);
+    const closeCard = useCallback(() => window.history.replaceState(null, "", window.location.pathname), []);
 
     async function addBoard() {
         const view = await db.addBoard();
@@ -75,11 +84,13 @@ export function DatabasePage({ db: initial, canEdit }: DatabasePageProps) {
 
             <div className="pt-2">
                 {activeView?.type === "KANBAN" ? (
-                    <KanbanView db={db} canEdit={canEdit} />
+                    <KanbanView db={db} canEdit={canEdit} onOpenCard={openCard} />
                 ) : (
                     <TableView db={db} canEdit={canEdit} />
                 )}
             </div>
+
+            {openRow && <CardDialog key={openRow.id} db={db} row={openRow} canEdit={canEdit} comments={comments} onClose={closeCard} />}
         </div>
     );
 }

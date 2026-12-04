@@ -20,26 +20,28 @@ interface Comment {
     mentions: { user: Member }[];
 }
 
-interface CommentsPanelProps {
+export interface CommentsPanelProps {
     pageId: string;
+    /** Mostra os comentários deste card em vez dos da página. */
+    rowId?: string;
     currentUserId: string;
     canComment: boolean;
     canModerate: boolean;
     members: Member[];
 }
 
-export function CommentsPanel({ pageId, currentUserId, canComment, canModerate, members }: CommentsPanelProps) {
+export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canModerate, members }: CommentsPanelProps) {
     const [comments, setComments] = useState<Comment[] | null>(null);
     const [error, setError] = useState("");
 
     useEffect(() => {
         let active = true;
-        fetch(`/api/pages/${pageId}/comments`)
+        fetch(`/api/pages/${pageId}/comments${rowId ? `?rowId=${rowId}` : ""}`)
             .then((res) => (res.ok ? res.json() : Promise.reject()))
             .then((data) => { if (active) setComments(data); })
             .catch(() => { if (active) setError("Não foi possível carregar os comentários."); });
         return () => { active = false; };
-    }, [pageId]);
+    }, [pageId, rowId]);
 
     /** Devolve se o comentário foi salvo, para o texto não se perder em caso de falha. */
     async function addComment(body: string, mentionIds: string[]) {
@@ -47,7 +49,7 @@ export function CommentsPanel({ pageId, currentUserId, canComment, canModerate, 
         const res = await fetch(`/api/pages/${pageId}/comments`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ body, mentionIds }),
+            body: JSON.stringify({ body, mentionIds, rowId }),
         }).catch(() => null);
         const data = await res?.json().catch(() => null);
         if (!res?.ok) {

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Trash2, X } from "lucide-react";
 import type { DbRow } from "@/types/database";
+import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { CellRenderer } from "./CellRenderer";
 import { cellValue, type DatabaseController } from "./useDatabase";
 
@@ -11,10 +12,11 @@ interface CardDialogProps {
     db: DatabaseController;
     row: DbRow;
     canEdit: boolean;
+    comments: CommentsPanelProps;
     onClose: () => void;
 }
 
-export function CardDialog({ db, row, canEdit, onClose }: CardDialogProps) {
+export function CardDialog({ db, row, canEdit, comments, onClose }: CardDialogProps) {
     useEffect(() => {
         function onKeyDown(e: KeyboardEvent) {
             // Se um campo ou menu já tratou o Esc, a janela continua aberta.
@@ -70,6 +72,8 @@ export function CardDialog({ db, row, canEdit, onClose }: CardDialogProps) {
                         </div>
                     ))}
                 </div>
+
+                <CommentsPanel {...comments} rowId={row.id} />
             </div>
         </div>,
         document.body

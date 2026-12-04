@@ -48,6 +48,13 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, d
     const titleRef = useRef<HTMLDivElement>(null);
     const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     const { updatePage } = usePagesStore();
+    const comments = {
+        pageId: page.id,
+        currentUserId,
+        canComment: canEdit,
+        canModerate: role === "OWNER" || role === "ADMIN",
+        members: workspaceMembers.map((m) => m.user),
+    };
 
     useEffect(() => {
         if (titleRef.current && page.title && page.title !== "Sem título") {
@@ -259,7 +266,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, d
 
             {/* Content: editor ou banco de dados */}
             {page.isDatabase && db ? (
-                <DatabasePage db={db} canEdit={canEdit} />
+                <DatabasePage db={db} canEdit={canEdit} comments={comments} />
             ) : (
                 <TiptapEditor
                     pageId={page.id}
@@ -284,13 +291,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, d
                 </div>
             )}
 
-            <CommentsPanel
-                pageId={page.id}
-                currentUserId={currentUserId}
-                canComment={canEdit}
-                canModerate={role === "OWNER" || role === "ADMIN"}
-                members={workspaceMembers.map((m) => m.user)}
-            />
+            <CommentsPanel {...comments} />
         </div>
     );
 }

@@ -7,6 +7,7 @@ type Ctx = { params: Promise<{ pageId: string }> };
 const createSchema = z.object({
     body: z.string().trim().min(1, "Escreva um comentário").max(5000, "Comentário muito longo"),
     mentionIds: z.array(z.string()).default([]),
+    rowId: z.string().nullable().default(null),
 });
 
 const commentInclude = {
@@ -23,7 +24,8 @@ async function getPage(pageId: string, userId: string) {
     return { page, members, member: members.find((m) => m.userId === userId) ?? null };
 }
 
-export async function GET(_req: Request, { params }: Ctx) {
+/** Comentários da página ou, com `?rowId=`, de um card dela. */
+export async function GET(req: Request, { params }: Ctx) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
@@ -32,7 +34,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     if (!page || !member) return Response.json({ error: "Não encontrado" }, { status: 404 });
 
     const comments = await prisma.comment.findMany({
-        where: { pageId },
+        where: { pageId, rowId: new URL(req.url).searchParams.get("rowId") },
         include: commentInclude,
         orderBy: { createdAt: "asc" },
     });
@@ -51,14 +53,17 @@ export async function POST(req: Request, { params }: Ctx) {
 
     const parsed = createSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return Response.json({ error: parsed.error.issues[0].message }, { status: 422 });
-    const { body } = parsed.data;
+    const { body, rowId } = parsed.data;
+
+    if (rowId && !(await prisma.databaseRow.findFirst({ where: { id: rowId, database: { pageId } }, select: { id: true } })))
+        return Response.json({ error: "Card não encontrado" }, { status: 404 });
 
     // Só dá para mencionar quem participa do workspace.
     const mentioned = [...new Set(parsed.data.mentionIds)].filter((id) => members.some((m) => m.userId === id));
 
     const comment = await prisma.$transaction(async (tx) => {
         const created = await tx.comment.create({
-            data: { body, pageId, authorId, mentions: { create: mentioned.map((userId) => ({ userId })) } },
+            data: { body, pageId, rowId, authorId, mentions: { create: mentioned.map((userId) => ({ userId })) } },
             include: commentInclude,
         });
         await tx.notification.createMany({
@@ -70,6 +75,7 @@ export async function POST(req: Request, { params }: Ctx) {
                     data: {
                         commentId: created.id,
                         pageId,
+                        rowId,
                         pageTitle: page.title,
                         authorName: created.author.name,
                         body: body.slice(0, 200),

@@ -11,6 +11,7 @@ interface Notif {
   read: boolean;
   data: {
     pageId?: string;
+    rowId?: string | null;
     pageTitle?: string;
     authorName?: string;
     body?: string;
@@ -103,7 +104,7 @@ export function NotificationBell() {
                     <p className="text-xs text-neutral-700 dark:text-neutral-300">
                       <span className="font-medium">{n.data.authorName}</span> mencionou você
                       {n.data.pageTitle && (
-                        <> em <Link href={n.data.pageId ? `/paginas/${n.data.pageId}` : "#"} onClick={() => { markRead(n.id); setOpen(false); }} className="font-medium text-blue-600 hover:underline">{n.data.pageTitle}</Link></>
+                        <> em <Link href={n.data.pageId ? `/paginas/${n.data.pageId}${n.data.rowId ? `?card=${n.data.rowId}` : ""}` : "#"} onClick={() => { markRead(n.id); setOpen(false); }} className="font-medium text-blue-600 hover:underline">{n.data.pageTitle}</Link></>
                       )}
                     </p>
                     {n.data.body && (
