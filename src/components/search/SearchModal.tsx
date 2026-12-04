@@ -2,15 +2,9 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Search, FileText } from "lucide-react";
+import { CheckSquare, FileText, Search } from "lucide-react";
 import { clsx } from "clsx";
-
-interface PageResult {
-    id: string;
-    title: string;
-    icon: string | null;
-    updatedAt: string;
-}
+import type { SearchResult } from "@/lib/search";
 
 interface SearchModalProps {
     open: boolean;
@@ -20,10 +14,11 @@ interface SearchModalProps {
 export function SearchModal({ open, onClose }: SearchModalProps) {
     const router = useRouter();
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<PageResult[]>([]);
+    const [results, setResults] = useState<SearchResult[]>([]);
     const [loading, setLoading] = useState(false);
     const [selected, setSelected] = useState(0);
     const inputRef = useRef<HTMLInputElement>(null);
+    const latest = useRef("");
     const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
@@ -36,10 +31,14 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     }, [open]);
 
     const search = useCallback(async (q: string) => {
-        if (q.length < 2) { setResults([]); return; }
+        latest.current = q;
+        if (q.trim().length < 2) { setResults([]); setLoading(false); return; }
         setLoading(true);
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-        if (res.ok) setResults(await res.json());
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`).catch(() => null);
+        const data = res?.ok ? await res.json() : [];
+        // Uma busca mais nova já começou: esta resposta não serve mais.
+        if (latest.current !== q) return;
+        setResults(data);
         setLoading(false);
     }, []);
 
@@ -51,8 +50,8 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
         debounce.current = setTimeout(() => search(q), 250);
     }
 
-    function navigate(id: string) {
-        router.push(`/paginas/${id}`);
+    function navigate(href: string) {
+        router.push(href);
         onClose();
     }
 
@@ -64,7 +63,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             e.preventDefault();
             setSelected((s) => Math.max(s - 1, 0));
         } else if (e.key === "Enter" && results[selected]) {
-            navigate(results[selected].id);
+            navigate(results[selected].href);
         } else if (e.key === "Escape") {
             onClose();
         }
@@ -92,7 +91,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                         value={query}
                         onChange={onInput}
                         onKeyDown={onKeyDown}
-                        placeholder="Buscar páginas…"
+                        placeholder="Buscar páginas e cards…"
                         className="flex-1 bg-transparent text-base text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
                     />
                     {loading && (
@@ -107,7 +106,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                 <div className="max-h-80 overflow-y-auto py-1">
                     {results.length === 0 && query.length >= 2 && !loading && (
                         <p className="px-4 py-6 text-center text-sm text-neutral-400">
-                            Nenhuma página encontrada para &ldquo;{query}&rdquo;
+                            Nada encontrado para &ldquo;{query}&rdquo;
                         </p>
                     )}
                     {results.length === 0 && query.length < 2 && (
@@ -115,10 +114,11 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                             Digite pelo menos 2 caracteres para buscar
                         </p>
                     )}
-                    {results.map((page, i) => (
+                    {results.map((result, i) => (
                         <button
-                            key={page.id}
-                            onClick={() => navigate(page.id)}
+                            key={result.href}
+                            ref={(el) => { if (i === selected) el?.scrollIntoView({ block: "nearest" }); }}
+                            onClick={() => navigate(result.href)}
                             className={clsx(
                                 "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
                                 i === selected
@@ -127,14 +127,25 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                             )}
                         >
                             <span className="text-lg">
-                                {page.icon ?? <FileText className="h-4 w-4 text-neutral-400" />}
+                                {result.board !== undefined
+                                    ? <CheckSquare className="h-4 w-4 text-neutral-400" />
+                                    : result.icon ?? <FileText className="h-4 w-4 text-neutral-400" />}
                             </span>
-                            <span className="flex-1 truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                                {page.title || "Sem título"}
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                                    {result.title}
+                                </span>
+                                {result.snippet && (
+                                    <span className="block truncate text-xs text-neutral-500">
+                                        {result.snippet.before}
+                                        <mark className="rounded bg-yellow-200 text-neutral-900">{result.snippet.match}</mark>
+                                        {result.snippet.after}
+                                    </span>
+                                )}
                             </span>
-                            <span className="text-xs text-neutral-400">
-                                {new Date(page.updatedAt).toLocaleDateString("pt-BR")}
-                            </span>
+                            {result.board !== undefined && (
+                                <span className="max-w-32 truncate text-xs text-neutral-400">{result.board || "Sem título"}</span>
+                            )}
                         </button>
                     ))}
                 </div>
