@@ -5,6 +5,8 @@ export interface SelectOption {
     id: string;
     name: string;
     color: string;
+    /** Cards nesta coluna estão concluídos. */
+    done?: boolean;
 }
 
 export interface PropertyConfig {

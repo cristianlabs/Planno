@@ -14,7 +14,8 @@ import { SELECT_COLOR_CLASSES } from "@/types/database";
 import { Avatar } from "@/components/ui/Avatar";
 import { ColumnMenu } from "./ColumnMenu";
 import { formatDate, selectedPeople } from "./CellRenderer";
-import { cellValue, type DatabaseController } from "./useDatabase";
+import { cellValue } from "@/lib/cards";
+import type { DatabaseController } from "./useDatabase";
 import { clsx } from "clsx";
 
 const NO_STATUS = "sem-status";
@@ -24,11 +25,13 @@ type Board = Record<string, string[]>;
 
 interface KanbanViewProps {
     db: DatabaseController;
+    /** Cards que passaram pelos filtros. */
+    rows: DbRow[];
     canEdit: boolean;
     onOpenCard: (rowId: string) => void;
 }
 
-export function KanbanView({ db, canEdit, onOpenCard }: KanbanViewProps) {
+export function KanbanView({ db, rows, canEdit, onOpenCard }: KanbanViewProps) {
     const status = db.properties.find((p) => p.type === "SELECT");
 
     if (!status) {
@@ -38,7 +41,7 @@ export function KanbanView({ db, canEdit, onOpenCard }: KanbanViewProps) {
             </p>
         );
     }
-    return <KanbanBoard db={db} canEdit={canEdit} status={status} onOpenCard={onOpenCard} />;
+    return <KanbanBoard db={db} rows={rows} canEdit={canEdit} status={status} onOpenCard={onOpenCard} />;
 }
 
 function groupRows(rows: DbRow[], status: DbProperty, options: SelectOption[]): Board {
@@ -86,13 +89,14 @@ const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
     return target && { x: target.left + 8, y: target.top + 40 };
 };
 
-function KanbanBoard({ db, canEdit, status, onOpenCard }: KanbanViewProps & { status: DbProperty }) {
+function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps & { status: DbProperty }) {
     const dndId = useId();
     const [draft, setDraft] = useState<Board | null>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
 
     const options = status.config?.options ?? [];
-    const board = draft ?? groupRows(db.rows, status, options);
+    const board = draft ?? groupRows(rows, status, options);
+    const fullBoard = groupRows(db.rows, status, options);
     const rowsById = new Map(db.rows.map((r) => [r.id, r]));
     const titleId = db.properties.find((p) => p.type === "TITLE")?.id ?? "";
     const draggingRow = draggingId ? rowsById.get(draggingId) : undefined;
@@ -144,7 +148,7 @@ function KanbanBoard({ db, canEdit, status, onOpenCard }: KanbanViewProps & { st
             const overIndex = cards.indexOf(String(over.id));
             if (overIndex >= 0) cards = arrayMove(cards, cards.indexOf(rowId), overIndex);
 
-            const before = groupRows(db.rows, status, options);
+            const before = groupRows(rows, status, options);
             if (cards.join() !== before[column].join()) {
                 db.moveRow(rowId, status.id, column === NO_STATUS ? null : column, reorder(db.rows, cards, rowId));
             }
@@ -184,7 +188,7 @@ function KanbanBoard({ db, canEdit, status, onOpenCard }: KanbanViewProps & { st
                             <ColumnMenu
                                 column={column}
                                 columns={options}
-                                cardCount={board[column.id].length}
+                                cardCount={fullBoard[column.id].length}
                                 onChange={(next) => db.setOptions(status, next)}
                             />
                         )}

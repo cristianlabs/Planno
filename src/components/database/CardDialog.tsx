@@ -6,7 +6,8 @@ import { Trash2, UserPlus, X } from "lucide-react";
 import type { DbRow } from "@/types/database";
 import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { CellRenderer } from "./CellRenderer";
-import { cellValue, type DatabaseController } from "./useDatabase";
+import { cellValue } from "@/lib/cards";
+import type { DatabaseController } from "./useDatabase";
 
 interface CardDialogProps {
     db: DatabaseController;

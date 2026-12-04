@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, MoreHorizontal, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, MoreHorizontal, Trash2 } from "lucide-react";
 import type { SelectOption } from "@/types/database";
+import { isDoneColumn } from "@/lib/cards";
 import { Popover } from "@/components/ui/Popover";
 
 interface ColumnMenuProps {
@@ -27,13 +28,13 @@ export function ColumnMenu({ column, columns, cardCount, onChange }: ColumnMenuP
         setOpen(true);
     }
 
-    /** Fecha o menu, salva o nome, se mudou, e move a coluna `step` posições. */
-    function close(step = 0) {
+    /** Fecha o menu, salva o nome e a marcação, se mudaram, e move a coluna `step` posições. */
+    function close(step = 0, done = isDoneColumn(column)) {
         setOpen(false);
         const newName = name.trim() || column.name;
-        if (newName === column.name && step === 0) return;
+        if (newName === column.name && step === 0 && done === isDoneColumn(column)) return;
         const next = columns.filter((c) => c.id !== column.id);
-        next.splice(index + step, 0, { ...column, name: newName });
+        next.splice(index + step, 0, { ...column, name: newName, done });
         onChange(next);
     }
 
@@ -74,6 +75,10 @@ export function ColumnMenu({ column, columns, cardCount, onChange }: ColumnMenuP
                     <button onClick={() => close(1)} disabled={index === columns.length - 1} className={ITEM_CLASS}>
                         <ArrowRight className="h-3.5 w-3.5" />
                         Mover para a direita
+                    </button>
+                    <button onClick={() => close(0, !isDoneColumn(column))} aria-pressed={isDoneColumn(column)} className={ITEM_CLASS}>
+                        <CheckCircle2 className={`h-3.5 w-3.5 ${isDoneColumn(column) ? "text-green-600" : ""}`} />
+                        {isDoneColumn(column) ? "Deixar de ser concluída" : "Marcar como concluída"}
                     </button>
                     <button onClick={remove} className={`${ITEM_CLASS} text-red-500`}>
                         <Trash2 className="h-3.5 w-3.5" />

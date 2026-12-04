@@ -12,7 +12,7 @@ import {
     Plus,
     ChevronDown,
     Search,
-    CalendarDays,
+    CalendarDays, CheckSquare,
     LayoutGrid,
     UserCircle,
 } from "lucide-react";
@@ -27,6 +27,7 @@ import { NotificationBell } from "@/components/notifications/NotificationBell";
 
 const NAV_ITEMS = [
     { label: "Início", href: "/inicio", icon: Home },
+    { label: "Minhas tarefas", href: "/tarefas", icon: CheckSquare },
     { label: "Páginas", href: "/paginas-workspace", icon: LayoutGrid },
     { label: "Favoritos", href: "/favoritos", icon: Star },
     { label: "Calendário", href: "/calendario", icon: CalendarDays },

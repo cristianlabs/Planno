@@ -6,9 +6,11 @@ import { Table2, Columns, Calendar, List, Plus } from "lucide-react";
 import type { DatabaseData, ViewType } from "@/types/database";
 import type { CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { CardDialog } from "./CardDialog";
+import { FilterBar } from "./FilterBar";
 import { KanbanView } from "./KanbanView";
 import { TableView } from "./TableView";
 import { useDatabase } from "./useDatabase";
+import { useFilters } from "./useFilters";
 import { clsx } from "clsx";
 
 const VIEW_ICONS: Record<ViewType, React.ReactNode> = {
@@ -28,6 +30,7 @@ interface DatabasePageProps {
 export function DatabasePage({ db: initial, canEdit, comments }: DatabasePageProps) {
     const router = useRouter();
     const db = useDatabase(initial, comments.members);
+    const filter = useFilters(db);
     const [activeViewId, setActiveViewId] = useState(initial.views[0]?.id ?? "");
 
     const activeView = db.views.find((v) => v.id === activeViewId) ?? db.views[0];
@@ -82,11 +85,13 @@ export function DatabasePage({ db: initial, canEdit, comments }: DatabasePagePro
                 </p>
             )}
 
+            <FilterBar db={db} filter={filter} />
+
             <div className="pt-2">
                 {activeView?.type === "KANBAN" ? (
-                    <KanbanView db={db} canEdit={canEdit} onOpenCard={openCard} />
+                    <KanbanView db={db} rows={filter.rows} canEdit={canEdit} onOpenCard={openCard} />
                 ) : (
-                    <TableView db={db} canEdit={canEdit} />
+                    <TableView db={db} rows={filter.rows} canEdit={canEdit} />
                 )}
             </div>
 

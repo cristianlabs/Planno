@@ -4,10 +4,6 @@ import { useState } from "react";
 import type { DatabaseData, DbProperty, DbRow, DbView, Person, PropertyConfig, PropertyType, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
 
-export function cellValue(row: DbRow, propertyId: string): unknown {
-    return row.values.find((v) => v.propertyId === propertyId)?.value ?? null;
-}
-
 function withValue(row: DbRow, propertyId: string, value: unknown): DbRow {
     return { ...row, values: [...row.values.filter((v) => v.propertyId !== propertyId), { propertyId, value }] };
 }

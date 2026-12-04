@@ -1,0 +1,52 @@
+"use client";
+
+import { useState } from "react";
+import type { DbRow } from "@/types/database";
+import { cardDueDate, cardStatus, cellValue, isDoneColumn, localDate } from "@/lib/cards";
+import { selectedPeople } from "./CellRenderer";
+import type { DatabaseController } from "./useDatabase";
+
+/** Valor usado para "sem responsável" e "sem prazo". */
+export const NONE = "none";
+
+const NO_FILTERS = { person: "", tag: "", due: "" };
+export type Filters = typeof NO_FILTERS;
+
+export function useFilters(db: DatabaseController) {
+    const [filters, setFilters] = useState(NO_FILTERS);
+    // Cards criados com o filtro ligado continuam à vista, mesmo sem combinar com ele.
+    const [known, setKnown] = useState<Set<string>>(new Set());
+    const active = Object.values(filters).some(Boolean);
+
+    function change(next: Filters) {
+        setFilters(next);
+        setKnown(new Set(db.rows.map((r) => r.id)));
+    }
+
+    return {
+        filters,
+        active,
+        rows: active ? db.rows.filter((row) => !known.has(row.id) || matches(db, row, filters)) : db.rows,
+        set: (data: Partial<Filters>) => change({ ...filters, ...data }),
+        clear: () => change(NO_FILTERS),
+    };
+}
+
+function matches(db: DatabaseController, row: DbRow, { person, tag, due }: Filters) {
+    if (person) {
+        const people = db.properties.filter((p) => p.type === "PERSON").flatMap((p) => selectedPeople(db.people, cellValue(row, p.id)));
+        if (person === NONE ? people.length > 0 : !people.some((p) => p.id === person)) return false;
+    }
+    if (tag) {
+        const tags = db.properties.filter((p) => p.type === "MULTI_SELECT").flatMap((p) => cellValue(row, p.id) ?? []);
+        if (!tags.includes(tag)) return false;
+    }
+    if (!due) return true;
+
+    const date = cardDueDate(row, db.properties);
+    if (due === NONE || !date) return due === NONE && !date;
+    if (due === "today") return date === localDate();
+    if (due === "week") return date >= localDate() && date <= localDate(6);
+    const status = cardStatus(row, db.properties);
+    return date < localDate() && !(status && isDoneColumn(status));
+}

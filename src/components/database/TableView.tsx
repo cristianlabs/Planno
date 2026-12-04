@@ -1,18 +1,22 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import type { DbRow } from "@/types/database";
 import { CellRenderer } from "./CellRenderer";
 import { PropertyHeader } from "./PropertyMenu";
-import { cellValue, type DatabaseController } from "./useDatabase";
+import { cellValue } from "@/lib/cards";
+import type { DatabaseController } from "./useDatabase";
 import { clsx } from "clsx";
 
 interface TableViewProps {
     db: DatabaseController;
+    /** Linhas que passaram pelos filtros. */
+    rows: DbRow[];
     canEdit: boolean;
 }
 
-export function TableView({ db, canEdit }: TableViewProps) {
-    const { properties, rows } = db;
+export function TableView({ db, rows, canEdit }: TableViewProps) {
+    const { properties } = db;
     const titleProp = properties.find((p) => p.type === "TITLE")!;
     const otherProps = properties.filter((p) => p.type !== "TITLE");
 
