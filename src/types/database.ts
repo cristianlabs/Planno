@@ -1,0 +1,74 @@
+export type PropertyType = "TITLE" | "TEXT" | "NUMBER" | "SELECT" | "MULTI_SELECT" | "DATE" | "CHECKBOX" | "URL" | "EMAIL";
+export type ViewType = "TABLE" | "KANBAN" | "CALENDAR" | "LIST" | "GALLERY";
+
+export interface SelectOption {
+    id: string;
+    name: string;
+    color: string;
+}
+
+export interface PropertyConfig {
+    options?: SelectOption[];
+}
+
+export interface DbProperty {
+    id: string;
+    name: string;
+    type: PropertyType;
+    order: number;
+    config: PropertyConfig | null;
+}
+
+export interface DbValue {
+    propertyId: string;
+    value: unknown;
+}
+
+export interface DbRow {
+    id: string;
+    order: number;
+    values: DbValue[];
+}
+
+export interface DbView {
+    id: string;
+    name: string;
+    type: ViewType;
+    order: number;
+    config: unknown;
+}
+
+export interface DatabaseData {
+    id: string;
+    pageId: string;
+    properties: DbProperty[];
+    rows: DbRow[];
+    views: DbView[];
+}
+
+export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
+    TITLE: "Título",
+    TEXT: "Texto",
+    NUMBER: "Número",
+    SELECT: "Seleção",
+    MULTI_SELECT: "Multi-seleção",
+    DATE: "Data",
+    CHECKBOX: "Caixa de seleção",
+    URL: "URL",
+    EMAIL: "E-mail",
+};
+
+export const SELECT_COLORS = [
+    "blue", "green", "red", "yellow", "purple", "pink", "orange", "gray",
+] as const;
+
+export const SELECT_COLOR_CLASSES: Record<string, string> = {
+    blue: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
+    green: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
+    red: "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
+    yellow: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300",
+    purple: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300",
+    pink: "bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300",
+    orange: "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300",
+    gray: "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300",
+};
