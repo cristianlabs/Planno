@@ -53,6 +53,9 @@ export function LoginForm() {
                 error={errors.password?.message}
                 {...register("password")}
             />
+            <Link href="/recuperar-senha" className="-mt-2 self-end text-sm text-blue-600 hover:underline">
+                Esqueci minha senha
+            </Link>
 
             {serverError && (
                 <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-400">

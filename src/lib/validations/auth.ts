@@ -19,5 +19,14 @@ export const cadastroSchema = z.object({
     password: passwordSchema,
 });
 
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+
+export const resetPasswordSchema = z.object({
+    token: z.string().min(1),
+    password: passwordSchema,
+});
+
+export type ForgotPasswordSchema = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordSchema = z.infer<typeof resetPasswordSchema>;
 export type LoginSchema = z.infer<typeof loginSchema>;
 export type CadastroSchema = z.infer<typeof cadastroSchema>;
