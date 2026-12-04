@@ -1,6 +1,6 @@
 import { CadastroForm } from "@/components/auth/CadastroForm";
 
-export const metadata = { title: "Criar conta — TaskFlow" };
+export const metadata = { title: "Criar conta — Litto Planno" };
 
 export default function CadastroPage() {
     return (

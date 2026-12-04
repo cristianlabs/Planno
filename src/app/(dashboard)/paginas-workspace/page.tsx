@@ -4,7 +4,7 @@ import { getCurrentWorkspaceId } from "@/lib/workspace";
 import { redirect } from "next/navigation";
 import { PaginasAreaClient } from "@/components/paginas/PaginasAreaClient";
 
-export const metadata = { title: "Páginas — TaskFlow" };
+export const metadata = { title: "Páginas — Litto Planno" };
 
 export default async function PaginasWorkspacePage() {
   const session = await auth();

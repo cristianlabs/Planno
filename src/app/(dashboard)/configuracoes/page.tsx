@@ -4,7 +4,7 @@ import { getCurrentWorkspaceId } from "@/lib/workspace";
 import { redirect } from "next/navigation";
 import { ConfiguracoesClient } from "./ConfiguracoesClient";
 
-export const metadata = { title: "Configurações — TaskFlow" };
+export const metadata = { title: "Configurações — Litto Planno" };
 
 export default async function ConfiguracoesPage() {
   const session = await auth();

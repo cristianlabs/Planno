@@ -1,6 +1,6 @@
 import { LoginForm } from "@/components/auth/LoginForm";
 
-export const metadata = { title: "Entrar — TaskFlow" };
+export const metadata = { title: "Entrar — Litto Planno" };
 
 export default function LoginPage() {
     return (

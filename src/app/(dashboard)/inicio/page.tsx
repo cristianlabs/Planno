@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { FileText, Star, Clock } from "lucide-react";
 
-export const metadata = { title: "Início — TaskFlow" };
+export const metadata = { title: "Início — Litto Planno" };
 
 export default async function InicioPage() {
   const session = await auth();

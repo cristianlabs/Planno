@@ -108,7 +108,7 @@ export function Sidebar() {
                 >
                     <WorkspaceIcon workspace={workspace} />
                     <span className="flex-1 truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                        {workspace?.name ?? "TaskFlow"}
+                        {workspace?.name ?? "Litto Planno"}
                     </span>
                     <ChevronDown className="h-4 w-4 text-neutral-400" />
                 </button>
@@ -201,7 +201,7 @@ export function Sidebar() {
 function WorkspaceIcon({ workspace }: { workspace: { name: string; icon?: string | null } | null }) {
     return (
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">
-            {workspace?.icon ?? workspace?.name[0]?.toUpperCase() ?? "T"}
+            {workspace?.icon ?? workspace?.name[0]?.toUpperCase() ?? "L"}
         </span>
     );
 }

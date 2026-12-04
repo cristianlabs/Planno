@@ -13,46 +13,46 @@
 
 /* Texto de apoio do título e do editor vazios */
 [contenteditable][data-placeholder]:empty::before,
-.taskflow-editor p.is-editor-empty:first-child::before {
+.planno-editor p.is-editor-empty:first-child::before {
     content: attr(data-placeholder);
     color: var(--color-neutral-400);
     pointer-events: none;
 }
 
-.taskflow-editor p.is-editor-empty:first-child::before {
+.planno-editor p.is-editor-empty:first-child::before {
     float: left;
     height: 0;
 }
 
-.taskflow-editor .ProseMirror {
+.planno-editor .ProseMirror {
     min-height: 12rem;
     outline: none;
 }
 
-.taskflow-editor .ProseMirror > :first-child {
+.planno-editor .ProseMirror > :first-child {
     margin-top: 0;
 }
 
-.taskflow-editor ul[data-type="taskList"] {
+.planno-editor ul[data-type="taskList"] {
     list-style: none;
     padding-left: 0;
 }
 
-.taskflow-editor ul[data-type="taskList"] li {
+.planno-editor ul[data-type="taskList"] li {
     display: flex;
     gap: 0.5rem;
 }
 
-.taskflow-editor ul[data-type="taskList"] p {
+.planno-editor ul[data-type="taskList"] p {
     margin: 0;
 }
 
-.taskflow-editor ul[data-type="taskList"] li[data-checked="true"] > div {
+.planno-editor ul[data-type="taskList"] li[data-checked="true"] > div {
     color: var(--color-neutral-400);
     text-decoration: line-through;
 }
 
-.taskflow-editor [data-type="callout"] {
+.planno-editor [data-type="callout"] {
     display: flex;
     gap: 0.75rem;
     margin: 1rem 0;
@@ -61,31 +61,31 @@
     background: color-mix(in srgb, var(--color-blue-500) 12%, transparent);
 }
 
-.taskflow-editor [data-type="callout"]::before {
+.planno-editor [data-type="callout"]::before {
     content: attr(emoji);
 }
 
-.taskflow-editor .toggle-block {
+.planno-editor .toggle-block {
     display: flex;
     gap: 0.5rem;
     margin: 0.5rem 0;
 }
 
-.taskflow-editor .toggle-block > button {
+.planno-editor .toggle-block > button {
     height: 1.75rem;
     font-size: 1rem;
     transition: transform 0.15s;
 }
 
-.taskflow-editor .toggle-block[data-open="true"] > button {
+.planno-editor .toggle-block[data-open="true"] > button {
     transform: rotate(90deg);
 }
 
-.taskflow-editor .toggle-content {
+.planno-editor .toggle-content {
     flex: 1;
     min-width: 0;
 }
 
-.taskflow-editor .toggle-block[data-open="false"] > .toggle-content > :not(:first-child) {
+.planno-editor .toggle-block[data-open="false"] > .toggle-content > :not(:first-child) {
     display: none;
 }

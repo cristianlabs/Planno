@@ -1,5 +1,5 @@
 {
-  "name": "meu-projeto",
+  "name": "litto-planno",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -31,7 +31,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.21.0",
-    "next": "^16.2.9",
+    "next": "^16.5.0",
     "next-auth": "^5.0.0-beta.31",
     "nodemailer": "^10.6.3",
     "prisma": "^7.8.0",
@@ -50,7 +50,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9.39.4",
-    "eslint-config-next": "16.2.9",
+    "eslint-config-next": "16.5.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.0.8",
     "prettier": "^3.9.0",

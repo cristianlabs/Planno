@@ -215,7 +215,7 @@ export function TiptapEditor({ pageId, canEdit, initialContent }: TiptapEditorPr
 
       <EditorContent
         editor={editor}
-        className="taskflow-editor prose prose-neutral max-w-none dark:prose-invert"
+        className="planno-editor prose prose-neutral max-w-none dark:prose-invert"
       />
     </div>
   );

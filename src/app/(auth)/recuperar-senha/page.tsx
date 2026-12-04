@@ -1,6 +1,6 @@
 import { ForgotPasswordForm } from "@/components/auth/ForgotPasswordForm";
 
-export const metadata = { title: "Recuperar senha — TaskFlow" };
+export const metadata = { title: "Recuperar senha — Litto Planno" };
 
 export default function RecuperarSenhaPage() {
     return (

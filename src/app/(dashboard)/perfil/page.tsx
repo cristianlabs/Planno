@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PerfilClient } from "@/components/perfil/PerfilClient";
 
-export const metadata = { title: "Meu Perfil — TaskFlow" };
+export const metadata = { title: "Meu Perfil — Litto Planno" };
 
 export default async function PerfilPage() {
   const session = await auth();
