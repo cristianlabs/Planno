@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Table2, Columns, Calendar, List, Plus } from "lucide-react";
 import type { DatabaseData, ViewType } from "@/types/database";
 import type { CommentsPanelProps } from "@/components/comments/CommentsPanel";
-import { CardDialog } from "./CardDialog";
 import { FilterBar } from "./FilterBar";
 import { KanbanView } from "./KanbanView";
 import { TableView } from "./TableView";
 import { useDatabase } from "./useDatabase";
 import { useFilters } from "./useFilters";
 import { clsx } from "clsx";
+
+// Só no navegador: a janela é desenhada no document.body, que não existe no servidor.
+const CardDialog = dynamic(() => import("./CardDialog").then((m) => m.CardDialog), { ssr: false });
 
 const VIEW_ICONS: Record<ViewType, React.ReactNode> = {
     TABLE: <Table2 className="h-3.5 w-3.5" />,

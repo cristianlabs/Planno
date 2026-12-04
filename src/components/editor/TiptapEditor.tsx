@@ -11,9 +11,11 @@ import { TaskItem } from "@tiptap/extension-task-item";
 import Suggestion, { type SuggestionProps, type SuggestionKeyDownProps } from "@tiptap/suggestion";
 import { Extension } from "@tiptap/core";
 import type { Editor, Range } from "@tiptap/core";
+import { Selection } from "@tiptap/pm/state";
 import { clsx } from "clsx";
 import tippy, { type Instance } from "tippy.js";
 import { createRoot } from "react-dom/client";
+import { attachmentUrl, isImage, uploadFile, type AttachmentInfo } from "@/lib/attachments";
 import { Button } from "@/components/ui/Button";
 import { usePagesStore } from "@/stores/pages";
 import { Callout } from "./extensions/Callout";
@@ -23,7 +25,7 @@ import { SlashMenu, buildSlashItems, type SlashMenuRef, type SlashItem } from ".
 
 type SlashCommandData = { command: (p: { editor: Editor; range: Range }) => void };
 
-function buildSlashCommandExtension() {
+function buildSlashCommandExtension(pickFile: () => void) {
   return Extension.create({
     name: "slashCommand",
     addProseMirrorPlugins() {
@@ -36,7 +38,7 @@ function buildSlashCommandExtension() {
             props.command({ editor, range });
           },
           items: ({ query }) => {
-            const all = buildSlashItems();
+            const all = buildSlashItems(pickFile);
             if (!query) return all;
             const q = query.toLowerCase();
             return all.filter(
@@ -106,6 +108,35 @@ function buildSlashCommandExtension() {
         }),
       ];
     },
+  });
+}
+
+function insertAttachments(editor: Editor, files: AttachmentInfo[]) {
+  const link = (file: AttachmentInfo) => [
+    { type: "text", text: file.name, marks: [{ type: "link", attrs: { href: attachmentUrl(file.id) } }] },
+    { type: "text", text: " " },
+  ];
+  const { $to } = editor.state.selection;
+  if (!files.some((f) => isImage(f.mimeType))) {
+    editor.commands.insertContentAt($to.pos, files.flatMap(link));
+    return;
+  }
+
+  // Imagens vão depois do parágrafo, para não cortar o texto ao meio.
+  const position = $to.parent.isTextblock && $to.parent.content.size > 0 ? $to.after() : $to.pos;
+  editor.commands.insertContentAt(
+    position,
+    files.map((file) =>
+      isImage(file.mimeType)
+        ? { type: "image", attrs: { src: attachmentUrl(file.id), alt: file.name } }
+        : { type: "paragraph", content: link(file) }
+    )
+  );
+  // A imagem fica selecionada, e digitar em seguida a apagaria.
+  editor.commands.command(({ tr }) => {
+    const next = Selection.findFrom(tr.doc.resolve(tr.selection.to), 1, true);
+    if (next) tr.setSelection(next);
+    return true;
   });
 }
 
@@ -182,7 +213,55 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
     setSaveStatus("saved");
   }, [putContent, saveOrCopy]);
 
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const editorRef = useRef<Editor | null>(null);
+
+  /** Envia os arquivos e os insere onde o cursor estiver: imagens aparecem, os outros viram links. */
+  async function insertFiles(files: File[]) {
+    setUploadError("");
+    setUploading(true);
+    const errors: string[] = [];
+    const saved: AttachmentInfo[] = [];
+    for (const file of files) {
+      try {
+        saved.push(await uploadFile(pageId, file));
+      } catch (e) {
+        errors.push((e as Error).message);
+      }
+    }
+
+    const editor = editorRef.current;
+    if (!editor || editor.isDestroyed) return;
+    if (saved.length > 0 && editor.isEditable) insertAttachments(editor, saved);
+    else if (saved.length > 0) errors.push("A página mudou durante o envio. Envie os arquivos de novo.");
+    setUploadError(errors.join(" "));
+    setUploading(false);
+  }
+
   const editor = useEditor({
+    onCreate({ editor }) {
+      editorRef.current = editor;
+    },
+    editorProps: {
+      handlePaste(_view, event) {
+        const files = [...(event.clipboardData?.files ?? [])];
+        // Word e planilhas mandam uma imagem junto com o texto; nesse caso, vale o texto.
+        if (files.length === 0 || event.clipboardData?.getData("text/plain")) return false;
+        insertFiles(files);
+        return true;
+      },
+      handleDrop(view, event, _slice, moved) {
+        const files = [...(event.dataTransfer?.files ?? [])];
+        if (moved || files.length === 0) return false;
+        event.preventDefault();
+        const target = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (target) editorRef.current?.commands.setTextSelection(target.pos);
+        insertFiles(files);
+        return true;
+      },
+    },
     immediatelyRender: false,
     editable: canEdit,
     extensions: [
@@ -196,7 +275,7 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
       Callout,
       Toggle,
       ToggleSummary,
-      ...(canEdit ? [buildSlashCommandExtension()] : []),
+      ...(canEdit ? [buildSlashCommandExtension(() => fileInputRef.current?.click())] : []),
     ],
     content: initialContent ?? { type: "doc", content: [{ type: "paragraph" }] },
     onUpdate({ editor }) {
@@ -261,6 +340,20 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
           {SAVE_LABELS[saveStatus]}
         </button>
       )}
+
+      {uploading && <p role="status" className="mb-2 text-xs text-neutral-400">Enviando arquivo…</p>}
+      {uploadError && <p role="alert" className="mb-2 text-sm text-red-500">{uploadError}</p>}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        hidden
+        aria-label="Inserir imagem ou arquivo"
+        onChange={(e) => {
+          insertFiles([...(e.target.files ?? [])]);
+          e.target.value = "";
+        }}
+      />
 
       {editor && canEdit && <BubbleMenuBar editor={editor} />}
 

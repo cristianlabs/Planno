@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 
 type Ctx = { params: Promise<{ pageId: string }> };
 
-export async function GET(_req: Request, { params }: Ctx) {
+export async function GET(req: Request, { params }: Ctx) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
@@ -18,6 +18,8 @@ export async function GET(_req: Request, { params }: Ctx) {
     });
     if (!page || !page.workspace.members[0]) return Response.json({ error: "Não encontrado" }, { status: 404 });
 
-    const markdown = toMarkdown(page.title, page.blocks[0]?.content as EditorNode | null);
+    const markdown = toMarkdown(page.title, page.blocks[0]?.content as EditorNode | null)
+        // Fora do sistema, um endereço relativo não abriria.
+        .replaceAll("](/api/attachments/", `](${process.env.APP_URL || new URL(req.url).origin}/api/attachments/`);
     return new Response(markdown, { headers: { "Content-Type": "text/markdown; charset=utf-8" } });
 }

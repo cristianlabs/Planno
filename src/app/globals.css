@@ -89,3 +89,11 @@
 .planno-editor .toggle-block[data-open="false"] > .toggle-content > :not(:first-child) {
     display: none;
 }
+
+.planno-editor img {
+    border-radius: 0.5rem;
+}
+
+.planno-editor img.ProseMirror-selectednode {
+    outline: 2px solid #2563eb;
+}

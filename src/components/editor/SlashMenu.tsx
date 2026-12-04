@@ -18,7 +18,7 @@ export interface SlashItem {
   command: (p: { editor: Editor; range: Range }) => void;
 }
 
-export function buildSlashItems(): SlashItem[] {
+export function buildSlashItems(pickFile: () => void): SlashItem[] {
   return [
     {
       title: "Texto",
@@ -91,6 +91,16 @@ export function buildSlashItems(): SlashItem[] {
       keywords: ["code", "codigo", "bloco"],
       command: ({ editor, range }) =>
         editor.chain().focus().deleteRange(range).setCodeBlock().run(),
+    },
+    {
+      title: "Imagem ou arquivo",
+      description: "Enviar do seu computador",
+      icon: "📎",
+      keywords: ["imagem", "foto", "arquivo", "anexo", "upload"],
+      command: ({ editor, range }) => {
+        editor.chain().focus().deleteRange(range).run();
+        pickFile();
+      },
     },
     {
       title: "Divisor",

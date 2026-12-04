@@ -93,8 +93,27 @@ model Workspace {
     members        WorkspaceMember[]
     pages          Page[]
     calendarEvents CalendarEvent[]
+    attachments    Attachment[]
 
     @@map("workspaces")
+}
+
+/// Arquivo enviado. Os do texto pertencem ao workspace, para continuarem valendo em cópias da página.
+model Attachment {
+    id          String       @id @default(cuid())
+    name        String
+    mimeType    String       @map("mime_type")
+    size        Int
+    data        Bytes
+    workspaceId String       @map("workspace_id")
+    workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+    rowId       String?      @map("row_id") // preenchido quando o anexo é de um card
+    row         DatabaseRow? @relation(fields: [rowId], references: [id], onDelete: Cascade)
+    createdAt   DateTime     @default(now()) @map("created_at")
+
+    @@index([workspaceId])
+    @@index([rowId])
+    @@map("attachments")
 }
 
 model WorkspaceMember {
@@ -242,6 +261,7 @@ model DatabaseRow {
     order      Int             @default(0)
     values     DatabaseValue[]
     comments   Comment[]
+    attachments Attachment[]
     createdAt  DateTime        @default(now()) @map("created_at")
     updatedAt  DateTime        @updatedAt @map("updated_at")
 

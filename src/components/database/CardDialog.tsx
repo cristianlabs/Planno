@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Trash2, UserPlus, X } from "lucide-react";
 import type { DbRow } from "@/types/database";
 import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/CommentsPanel";
+import { CardAttachments } from "./CardAttachments";
 import { CellRenderer } from "./CellRenderer";
 import { cellValue } from "@/lib/cards";
 import type { DatabaseController } from "./useDatabase";
@@ -84,6 +85,7 @@ export function CardDialog({ db, row, canEdit, comments, onClose }: CardDialogPr
                     )}
                 </div>
 
+                <CardAttachments pageId={comments.pageId} rowId={row.id} canEdit={canEdit} />
                 <CommentsPanel {...comments} rowId={row.id} />
             </div>
         </div>,
