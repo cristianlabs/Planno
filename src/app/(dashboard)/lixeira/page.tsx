@@ -13,20 +13,22 @@ export default function LixeiraPage() {
 
   async function restore(id: string) {
     setLoading(id);
-    await fetch(`/api/pages/${id}`, {
+    const res = await fetch(`/api/pages/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ deleted: false }),
     });
-    updatePage(id, { deleted: false, archived: false });
+    if (res.ok) updatePage(id, { deleted: false });
+    else alert("Não foi possível restaurar a página.");
     setLoading(null);
   }
 
   async function deletePermanently(id: string) {
-    if (!confirm("Excluir permanentemente? Esta ação não pode ser desfeita.")) return;
+    if (!confirm("Excluir permanentemente? As subpáginas também serão excluídas. Esta ação não pode ser desfeita.")) return;
     setLoading(id);
-    await fetch(`/api/pages/${id}`, { method: "DELETE" });
-    removePage(id);
+    const res = await fetch(`/api/pages/${id}`, { method: "DELETE" });
+    if (res.ok) removePage(id);
+    else alert("Não foi possível excluir. Só proprietários e administradores podem excluir permanentemente.");
     setLoading(null);
   }
 

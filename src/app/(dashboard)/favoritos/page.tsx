@@ -7,7 +7,7 @@ import { FileText, Star } from "lucide-react";
 
 export default function FavoritosPage() {
   const favorites = usePagesStore(
-    useShallow((s) => s.pages.filter((p) => p.favorite && !p.archived))
+    useShallow((s) => s.pages.filter((p) => p.favorite && !p.archived && !p.deleted))
   );
 
   return (

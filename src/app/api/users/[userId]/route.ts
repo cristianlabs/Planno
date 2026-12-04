@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { passwordSchema } from "@/lib/validations/auth";
 import bcrypt from "bcrypt";
 
 type Ctx = { params: Promise<{ userId: string }> };
@@ -22,11 +23,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (body.avatar !== undefined) data.avatar = body.avatar ?? null;
     if (body.newPassword !== undefined) {
         if (!body.currentPassword) return Response.json({ error: "Senha atual obrigatória" }, { status: 422 });
+        const newPassword = passwordSchema.safeParse(body.newPassword);
+        if (!newPassword.success) return Response.json({ error: newPassword.error.issues[0].message }, { status: 422 });
         const user = await prisma.user.findUnique({ where: { id: userId } });
         if (!user) return Response.json({ error: "Usuário não encontrado" }, { status: 404 });
         const valid = await bcrypt.compare(body.currentPassword, user.password);
         if (!valid) return Response.json({ error: "Senha atual incorreta" }, { status: 422 });
-        data.password = await bcrypt.hash(body.newPassword, 12);
+        data.password = await bcrypt.hash(newPassword.data, 12);
     }
 
     const user = await prisma.user.update({

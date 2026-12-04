@@ -100,6 +100,7 @@ export function TableView({ db: initial, canEdit }: TableViewProps) {
                                 <PropertyHeader
                                     property={titleProp}
                                     dbId={initial.id}
+                                    canEdit={canEdit}
                                     onRename={onRename}
                                     onChangeType={onChangeType}
                                     onDelete={onDeleteProperty}
@@ -116,6 +117,7 @@ export function TableView({ db: initial, canEdit }: TableViewProps) {
                                 <PropertyHeader
                                     property={prop}
                                     dbId={initial.id}
+                                    canEdit={canEdit}
                                     onRename={onRename}
                                     onChangeType={onChangeType}
                                     onDelete={onDeleteProperty}

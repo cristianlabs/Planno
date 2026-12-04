@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcrypt";
 import {prisma} from "@/lib/prisma";
+import {loginSchema} from "@/lib/validations/auth";
 
 export const{
     handlers: {GET, POST},
@@ -21,15 +22,14 @@ export const{
                 password: {label: "Senha", type: "password"},
         },
         async authorize(credentials){
-            if(!credentials?.email || !credentials?.password) return null;
+            const parsed = loginSchema.safeParse(credentials);
+            if(!parsed.success) return null;
+            const {email, password} = parsed.data;
             const user = await prisma.user.findUnique({
-                where: {email: credentials.email as string},
+                where: {email},
             });
             if(!user) return null;
-            const valid = await bcrypt.compare(
-                credentials.password as string,
-                user.password
-            );
+            const valid = await bcrypt.compare(password, user.password);
             if(!valid) return null;
             return{
                 id: user.id,

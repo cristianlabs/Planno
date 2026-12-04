@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import Link from "next/link";
 import { loginSchema, type LoginSchema } from "@/lib/validations/auth";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -63,6 +64,12 @@ export function LoginForm() {
                 Entrar
             </Button>
 
+            <p className="text-center text-sm text-neutral-500">
+                Não tem conta?{" "}
+                <Link href="/cadastro" className="font-medium text-blue-600 hover:underline">
+                    Criar conta
+                </Link>
+            </p>
         </form>
     );
 }

@@ -20,6 +20,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    await prisma.databaseRow.delete({ where: { id: rowId } });
+    const { count } = await prisma.databaseRow.deleteMany({ where: { id: rowId, databaseId: dbId } });
+    if (count === 0) return Response.json({ error: "Não encontrado" }, { status: 404 });
     return Response.json({ ok: true });
 }

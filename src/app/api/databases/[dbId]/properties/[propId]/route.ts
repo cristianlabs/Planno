@@ -20,7 +20,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
+    const current = await prisma.databaseProperty.findUnique({ where: { id: propId, databaseId: dbId } });
+    if (!current) return Response.json({ error: "Não encontrado" }, { status: 404 });
+
     const body = await req.json().catch(() => ({}));
+    if (body.type !== undefined && body.type !== current.type && (current.type === "TITLE" || body.type === "TITLE"))
+        return Response.json({ error: "Não é possível alterar o tipo do título" }, { status: 400 });
+
     const data: Record<string, unknown> = {};
     if (body.name !== undefined) data.name = body.name;
     if (body.type !== undefined) data.type = body.type;
@@ -39,8 +45,9 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const prop = await prisma.databaseProperty.findUnique({ where: { id: propId } });
-    if (prop?.type === "TITLE") return Response.json({ error: "Não é possível remover o título" }, { status: 400 });
+    const prop = await prisma.databaseProperty.findUnique({ where: { id: propId, databaseId: dbId } });
+    if (!prop) return Response.json({ error: "Não encontrado" }, { status: 404 });
+    if (prop.type === "TITLE") return Response.json({ error: "Não é possível remover o título" }, { status: 400 });
 
     await prisma.databaseProperty.delete({ where: { id: propId } });
     return Response.json({ ok: true });

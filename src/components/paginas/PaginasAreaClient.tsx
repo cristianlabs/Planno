@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { FileText, Database, Star, ChevronRight, Plus, Search, Grid3x3, List } from "lucide-react";
 import { clsx } from "clsx";
+import { usePagesStore } from "@/stores/pages";
 
 interface PageItem {
     id: string;
@@ -29,20 +30,22 @@ interface Props {
     currentWorkspaceId: string;
     workspacePages: PageItem[];
     myPages: PageItem[];
+    archivedPages: PageItem[];
     userId: string;
 }
 
 type ViewMode = "grid" | "list";
-type ActiveTab = "workspace" | "minhas";
+type ActiveTab = "workspace" | "minhas" | "arquivadas";
 
-export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePages, myPages, userId }: Props) {
+export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePages, myPages, archivedPages }: Props) {
     const router = useRouter();
+    const addPage = usePagesStore((s) => s.addPage);
     const [tab, setTab] = useState<ActiveTab>("workspace");
     const [viewMode, setViewMode] = useState<ViewMode>("grid");
     const [search, setSearch] = useState("");
     const [creating, setCreating] = useState(false);
 
-    const pages = tab === "workspace" ? workspacePages : myPages;
+    const pages = { workspace: workspacePages, minhas: myPages, arquivadas: archivedPages }[tab];
     const filtered = pages.filter((p) =>
         (p.title || "Sem título").toLowerCase().includes(search.toLowerCase())
     );
@@ -56,6 +59,7 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
         });
         if (res.ok) {
             const page = await res.json();
+            addPage({ ...page, _count: { children: 0, blocks: 0 } });
             router.push(`/paginas/${page.id}`);
         }
         setCreating(false);
@@ -72,7 +76,7 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
                 <div>
                     <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Páginas</h1>
                     <p className="mt-1 text-sm text-neutral-500">
-                        {tab === "workspace" ? "Todas as páginas do workspace" : "Páginas que você criou"}
+                        {{ workspace: "Todas as páginas do workspace", minhas: "Páginas que você criou", arquivadas: "Abra uma página para desarquivá-la" }[tab]}
                     </p>
                 </div>
                 <button
@@ -88,7 +92,7 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
             {/* Tabs + controls */}
             <div className="mb-5 flex items-center gap-3">
                 <div className="flex gap-1 rounded-xl border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-800 dark:bg-neutral-900">
-                    {([["workspace", "Workspace"], ["minhas", "Minhas páginas"]] as [ActiveTab, string][]).map(([t, label]) => (
+                    {([["workspace", "Workspace"], ["minhas", "Minhas páginas"], ["arquivadas", "Arquivadas"]] as [ActiveTab, string][]).map(([t, label]) => (
                         <button
                             key={t}
                             onClick={() => { setTab(t); setSearch(""); }}
@@ -141,9 +145,9 @@ export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePag
                 <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-neutral-200 py-16 dark:border-neutral-800">
                     <FileText className="h-10 w-10 text-neutral-300" />
                     <p className="text-sm text-neutral-400">
-                        {search ? "Nenhuma página encontrada" : "Nenhuma página ainda"}
+                        {search ? "Nenhuma página encontrada" : tab === "arquivadas" ? "Nenhuma página arquivada" : "Nenhuma página ainda"}
                     </p>
-                    {!search && (
+                    {!search && tab !== "arquivadas" && (
                         <button onClick={createPage} disabled={creating} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
                             Criar primeira página
                         </button>

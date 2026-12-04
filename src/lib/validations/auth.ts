@@ -1,18 +1,22 @@
 import { z } from "zod";
 
+const emailSchema = z.string().trim().toLowerCase().email("Email inválido");
+
+export const passwordSchema = z
+    .string()
+    .min(8, "Senha deve ter pelo menos 8 caracteres")
+    .regex(/[A-Z]/, "Deve conter ao menos uma letra maiúscula")
+    .regex(/[0-9]/, "Deve conter ao menos um número");
+
 export const loginSchema = z.object({
-    email: z.string().email("Email inválido"),
+    email: emailSchema,
     password: z.string().min(1, "Senha obrigatória"),
 });
 
 export const cadastroSchema = z.object({
     name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
-    email: z.string().email("Email inválido"),
-    password: z
-        .string()
-        .min(8, "Senha deve ter pelo menos 8 caracteres")
-        .regex(/[A-Z]/, "Deve conter ao menos uma letra maiúscula")
-        .regex(/[0-9]/, "Deve conter ao menos um número"),
+    email: emailSchema,
+    password: passwordSchema,
 });
 
 export type LoginSchema = z.infer<typeof loginSchema>;

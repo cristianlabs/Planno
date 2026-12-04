@@ -89,10 +89,10 @@ export function Sidebar() {
         <aside className="flex h-full w-60 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
             {}
             <div className="flex items-center gap-2 border-b border-neutral-200 px-3 py-3 dark:border-neutral-800">
-                <div suppressHydrationWarning className="flex h-6 w-6 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">
+                <div className="flex h-6 w-6 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">
                     {workspace?.icon ?? workspace?.name?.[0]?.toUpperCase() ?? "T"}
                 </div>
-                <span suppressHydrationWarning className="flex-1 truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                <span className="flex-1 truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                     {workspace?.name ?? "TaskFlow"}
                 </span>
                 <ChevronDown className="h-4 w-4 text-neutral-400" />

@@ -18,6 +18,12 @@ export async function PUT(req: Request, { params }: Ctx) {
 
     const { rowId, propertyId, value } = await req.json();
 
+    const [row, property] = await Promise.all([
+        prisma.databaseRow.findUnique({ where: { id: rowId, databaseId: dbId } }),
+        prisma.databaseProperty.findUnique({ where: { id: propertyId, databaseId: dbId } }),
+    ]);
+    if (!row || !property) return Response.json({ error: "Não encontrado" }, { status: 404 });
+
     const result = await prisma.databaseValue.upsert({
         where: { rowId_propertyId: { rowId, propertyId } },
         create: { rowId, propertyId, value },

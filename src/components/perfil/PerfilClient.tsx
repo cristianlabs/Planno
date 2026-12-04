@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { User, Mail, FileText, Lock, Building2, Calendar, Check, AlertCircle } from "lucide-react";
 import { clsx } from "clsx";
+import { passwordSchema } from "@/lib/validations/auth";
 
 interface UserData {
     id: string;
@@ -76,7 +77,8 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
     async function changePassword() {
         if (!currentPassword || !newPassword) { setPwError("Preencha todos os campos"); return; }
         if (newPassword !== confirmPassword) { setPwError("As senhas não coincidem"); return; }
-        if (newPassword.length < 6) { setPwError("Mínimo 6 caracteres"); return; }
+        const valid = passwordSchema.safeParse(newPassword);
+        if (!valid.success) { setPwError(valid.error.issues[0].message); return; }
         setPwSaving(true);
         setPwError("");
         const res = await fetch(`/api/users/${user.id}`, {
@@ -252,7 +254,7 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
                     <div className="flex flex-col gap-4">
                         {[
                             { label: "Senha atual", value: currentPassword, setter: setCurrentPassword, placeholder: "••••••••" },
-                            { label: "Nova senha", value: newPassword, setter: setNewPassword, placeholder: "Mín. 6 caracteres" },
+                            { label: "Nova senha", value: newPassword, setter: setNewPassword, placeholder: "Mín. 8 caracteres" },
                             { label: "Confirmar nova senha", value: confirmPassword, setter: setConfirmPassword, placeholder: "Repita a nova senha" },
                         ].map(({ label, value, setter, placeholder }) => (
                             <div key={label}>

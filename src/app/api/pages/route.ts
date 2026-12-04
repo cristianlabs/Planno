@@ -20,11 +20,11 @@ export async function GET(req: Request) {
         return Response.json({error:"Acesso negado"},{status: 401});
     }
     const pages = await prisma.page.findMany({
-        where:{workspaceId, deleted: false},
-        select:{id:true, title:true, icon:true, favorite:true, archived:true, parentId:true, createdAt:true, updatedAt:true,_count:{select:{children:true, blocks:true}}},
+        where:{workspaceId},
+        select:{id:true, title:true, icon:true, favorite:true, archived:true, deleted:true, parentId:true, createdAt:true, updatedAt:true,_count:{select:{children:true, blocks:true}}},
         orderBy:{createdAt:"desc"},
     });
-    return Response.json({pages});
+    return Response.json(pages);
 }
 
 export async function POST(req: Request){
@@ -44,6 +44,10 @@ export async function POST(req: Request){
     });
     if(!member || member.role === "GUEST"){
         return Response.json({error:"Acesso negado"},{status: 403});
+    }
+    if(parentId){
+        const parent = await prisma.page.findUnique({where:{id: parentId, workspaceId}});
+        if(!parent) return Response.json({error:"Página-mãe não encontrada"},{status: 404});
     }
     const page = await prisma.page.create({
         data:{

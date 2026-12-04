@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { assignableRoleSchema } from "@/lib/validations/workspace";
 
 type Ctx = { params: Promise<{ workspaceId: string }> };
 
@@ -15,8 +16,10 @@ export async function POST(req: Request, { params }: Ctx) {
     if (requester.role !== "OWNER" && requester.role !== "ADMIN")
         return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const { email, role = "MEMBER" } = await req.json();
+    const { email, role: requestedRole = "MEMBER" } = await req.json();
     if (!email?.trim()) return Response.json({ error: "E-mail obrigatório" }, { status: 422 });
+    const role = assignableRoleSchema.safeParse(requestedRole);
+    if (!role.success) return Response.json({ error: "Papel inválido" }, { status: 422 });
 
     const targetUser = await prisma.user.findUnique({
         where: { email: email.trim().toLowerCase() },
@@ -30,7 +33,7 @@ export async function POST(req: Request, { params }: Ctx) {
     if (existing) return Response.json({ error: "Usuário já é membro" }, { status: 409 });
 
     const member = await prisma.workspaceMember.create({
-        data: { workspaceId, userId: targetUser.id, role },
+        data: { workspaceId, userId: targetUser.id, role: role.data },
         include: { user: { select: { id: true, name: true, email: true, avatar: true } } },
     });
 

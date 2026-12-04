@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import type { DbProperty, SelectOption, PropertyConfig } from "@/types/database";
 import { SELECT_COLOR_CLASSES } from "@/types/database";
+import { Popover } from "@/components/ui/Popover";
 import { clsx } from "clsx";
 
 interface CellProps {
@@ -175,15 +176,6 @@ function SelectCell({
     const options: SelectOption[] = property.config?.options ?? [];
     const selected = options.find((o) => o.id === value);
 
-    useEffect(() => {
-        if (!open) return;
-        function handler(e: MouseEvent) {
-            if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-        }
-        document.addEventListener("mousedown", handler);
-        return () => document.removeEventListener("mousedown", handler);
-    }, [open]);
-
     async function addOption(name: string) {
         const colors = ["blue", "green", "red", "yellow", "purple", "pink", "orange", "gray"];
         const opt: SelectOption = { id: crypto.randomUUID(), name, color: colors[options.length % colors.length] };
@@ -214,12 +206,14 @@ function SelectCell({
             </div>
 
             {open && (
-                <SelectDropdown
-                    options={options}
-                    selectedId={value}
-                    onSelect={(id) => { onChange(id || null); setOpen(false); }}
-                    onAddOption={addOption}
-                />
+                <Popover anchorRef={ref} onClose={() => setOpen(false)} className="min-w-[180px] p-2">
+                    <SelectDropdown
+                        options={options}
+                        selectedId={value}
+                        onSelect={(id) => { onChange(id || null); setOpen(false); }}
+                        onAddOption={addOption}
+                    />
+                </Popover>
             )}
         </div>
     );
@@ -236,7 +230,7 @@ function SelectDropdown({
     const [newName, setNewName] = useState("");
 
     return (
-        <div className="absolute left-0 top-full z-50 mt-1 min-w-[180px] rounded-xl border border-neutral-200 bg-white p-2 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+        <div>
             <div className="mb-1 space-y-0.5">
                 <button
                     onClick={() => onSelect("")}
@@ -279,32 +273,24 @@ function SelectDropdown({
 }
 
 function MultiSelectCell({
-    dbId, property, value, canEdit, onChange, onUpdateConfig,
+    dbId, property, value: rawValue, canEdit, onChange, onUpdateConfig,
 }: {
     dbId: string;
     property: DbProperty;
-    value: string[];
+    value: unknown;
     canEdit: boolean;
     onChange: (v: unknown) => void;
     onUpdateConfig?: (propertyId: string, config: PropertyConfig) => void;
 }) {
+    // A coluna pode ter sido convertida de outro tipo e ainda guardar um valor que não é lista.
+    const value: string[] = Array.isArray(rawValue) ? rawValue : [];
     const [open, setOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
     const options: SelectOption[] = property.config?.options ?? [];
-    const selected = options.filter((o) => (value ?? []).includes(o.id));
-
-    useEffect(() => {
-        if (!open) return;
-        function handler(e: MouseEvent) {
-            if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-        }
-        document.addEventListener("mousedown", handler);
-        return () => document.removeEventListener("mousedown", handler);
-    }, [open]);
+    const selected = options.filter((o) => value.includes(o.id));
 
     function toggle(id: string) {
-        const current = value ?? [];
-        const next = current.includes(id) ? current.filter((v) => v !== id) : [...current, id];
+        const next = value.includes(id) ? value.filter((v) => v !== id) : [...value, id];
         onChange(next.length > 0 ? next : null);
     }
 
@@ -336,7 +322,7 @@ function MultiSelectCell({
             </div>
 
             {open && (
-                <div className="absolute left-0 top-full z-50 mt-1 min-w-[200px] rounded-xl border border-neutral-200 bg-white p-2 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+                <Popover anchorRef={ref} onClose={() => setOpen(false)} className="min-w-[200px] p-2">
                     <div className="space-y-0.5">
                         {options.map((opt) => (
                             <button
@@ -344,7 +330,7 @@ function MultiSelectCell({
                                 onClick={() => toggle(opt.id)}
                                 className="flex w-full items-center gap-2 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                             >
-                                <span className={clsx("h-3 w-3 rounded-full border-2", (value ?? []).includes(opt.id) ? "border-blue-600 bg-blue-600" : "border-neutral-300")} />
+                                <span className={clsx("h-3 w-3 rounded-full border-2", value.includes(opt.id) ? "border-blue-600 bg-blue-600" : "border-neutral-300")} />
                                 <span className={clsx("rounded px-1.5 py-0.5 text-xs font-medium", SELECT_COLOR_CLASSES[opt.color] ?? SELECT_COLOR_CLASSES.gray)}>
                                     {opt.name}
                                 </span>
@@ -363,7 +349,7 @@ function MultiSelectCell({
                             }}
                         />
                     </div>
-                </div>
+                </Popover>
             )}
         </div>
     );

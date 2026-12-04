@@ -28,6 +28,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                 return workspaces.find((w) => w.id === currentWorkspaceId) ?? workspaces[0] ?? null;
             },
         }),
-        { name: "taskflow-workspace" }
+        {
+            name: "taskflow-current-workspace",
+            partialize: (s) => ({ currentWorkspaceId: s.currentWorkspaceId }),
+        }
     )
 );

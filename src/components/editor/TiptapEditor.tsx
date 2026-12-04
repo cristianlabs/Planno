@@ -7,10 +7,10 @@ import { Image } from "@tiptap/extension-image";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
-import { Underline } from "@tiptap/extension-underline";
 import Suggestion, { type SuggestionProps, type SuggestionKeyDownProps } from "@tiptap/suggestion";
 import { Extension } from "@tiptap/core";
 import type { Editor, Range } from "@tiptap/core";
+import { clsx } from "clsx";
 import tippy, { type Instance } from "tippy.js";
 import { createRoot } from "react-dom/client";
 import { Callout } from "./extensions/Callout";
@@ -110,33 +110,59 @@ interface TiptapEditorProps {
   pageId: string;
   canEdit: boolean;
   initialContent: object | null;
-  onSave?: (content: object) => void;
 }
 
-export function TiptapEditor({ pageId, canEdit, initialContent, onSave }: TiptapEditorProps) {
-  const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "unsaved">("saved");
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+type SaveStatus = "saved" | "saving" | "unsaved" | "error";
 
-  const save = useCallback(
-    async (content: object) => {
-      setSaveStatus("saving");
-      await fetch(`/api/pages/${pageId}/content`, {
+const SAVE_LABELS: Record<Exclude<SaveStatus, "saved">, string> = {
+  saving: "Salvando…",
+  unsaved: "Não salvo",
+  error: "Não foi possível salvar. Tentar de novo",
+};
+
+export function TiptapEditor({ pageId, canEdit, initialContent }: TiptapEditorProps) {
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<object | null>(null);
+  const saving = useRef(false);
+
+  const putContent = useCallback(
+    (content: object, keepalive = false) =>
+      fetch(`/api/pages/${pageId}/content`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content }),
-      });
-      setSaveStatus("saved");
-      onSave?.(content);
-    },
-    [pageId, onSave]
+        keepalive,
+      }),
+    [pageId]
   );
+
+  // Um salvamento por vez, para uma versão antiga nunca sobrescrever uma mais nova.
+  const save = useCallback(async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (saving.current) return;
+    saving.current = true;
+    while (pending.current) {
+      const content = pending.current;
+      pending.current = null;
+      setSaveStatus("saving");
+      const ok = await putContent(content).then((r) => r.ok, () => false);
+      if (!ok) {
+        pending.current ??= content;
+        saving.current = false;
+        setSaveStatus("error");
+        return;
+      }
+    }
+    saving.current = false;
+    setSaveStatus("saved");
+  }, [putContent]);
 
   const editor = useEditor({
     immediatelyRender: false,
     editable: canEdit,
     extensions: [
-      StarterKit.configure({ undoRedo: false }),
-      Underline,
+      StarterKit,
       TaskList,
       TaskItem.configure({ nested: true }),
       Image.configure({ inline: false }),
@@ -153,29 +179,43 @@ export function TiptapEditor({ pageId, canEdit, initialContent, onSave }: Tiptap
       if (!canEdit) return;
       setSaveStatus("unsaved");
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => save(editor.getJSON()), 800);
+      pending.current = editor.getJSON();
+      saveTimer.current = setTimeout(save, 800);
     },
   });
 
   useEffect(() => {
+    // Fechar ou recarregar a aba: keepalive deixa a requisição terminar.
+    function onPageHide() {
+      if (pending.current) putContent(pending.current, true).catch(() => {});
+    }
+    window.addEventListener("pagehide", onPageHide);
     return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
+      window.removeEventListener("pagehide", onPageHide);
+      save();
     };
-  }, []);
+  }, [save, putContent]);
 
   return (
     <div className="relative">
       {canEdit && saveStatus !== "saved" && (
-        <div className="absolute right-0 top-0 text-xs text-neutral-400">
-          {saveStatus === "saving" ? "Salvando…" : "Não salvo"}
-        </div>
+        <button
+          onClick={save}
+          disabled={saveStatus !== "error"}
+          className={clsx(
+            "absolute -top-6 right-0 text-xs",
+            saveStatus === "error" ? "text-red-500 hover:underline" : "text-neutral-400"
+          )}
+        >
+          {SAVE_LABELS[saveStatus]}
+        </button>
       )}
 
       {editor && canEdit && <BubbleMenuBar editor={editor} />}
 
       <EditorContent
         editor={editor}
-        className="taskflow-editor"
+        className="taskflow-editor prose prose-neutral max-w-none dark:prose-invert"
       />
     </div>
   );

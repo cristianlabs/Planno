@@ -47,6 +47,11 @@ export async function POST(req: Request) {
     });
     if (!member || member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
+    if (pageId) {
+        const page = await prisma.page.findUnique({ where: { id: pageId, workspaceId } });
+        if (!page) return Response.json({ error: "Página não encontrada" }, { status: 404 });
+    }
+
     const event = await prisma.calendarEvent.create({
         data: {
             title,

@@ -24,7 +24,7 @@ export async function POST(req: Request){
     });
     const workspace = await prisma.workspace.create({
         data:{
-            name: 'Workspace de ${name}',
+            name: `Workspace de ${name}`,
             ownerId: user.id,
             members:{
                 create:{userId: user.id, role:"OWNER"},
