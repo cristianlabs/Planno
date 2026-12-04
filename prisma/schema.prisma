@@ -57,6 +57,59 @@ model User {
     @@map("users")
 }
 
+model Workspace {
+    id        String   @id @default(cuid())
+    name      String
+    icon      String?
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    ownerId String @map("owner_id")
+    owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    members        WorkspaceMember[]
+    pages          Page[]
+    calendarEvents CalendarEvent[]
+
+    @@map("workspaces")
+}
+
+model WorkspaceMember {
+    id   String        @id @default(cuid())
+    role WorkspaceRole @default(MEMBER)
+
+    workspaceId String    @map("workspace_id")
+    workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+    userId String @map("user_id")
+    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    joinedAt DateTime @default(now()) @map("joined_at")
+
+    @@unique([workspaceId, userId])
+    @@map("workspace_members")
+}
+
+enum PropertyType {
+    TITLE
+    TEXT
+    NUMBER
+    SELECT
+    MULTI_SELECT
+    DATE
+    CHECKBOX
+    URL
+    EMAIL
+}
+
+enum ViewType {
+    TABLE
+    KANBAN
+    CALENDAR
+    LIST
+    GALLERY
+}
+
 model Page {
     id         String    @id @default(cuid())
     title      String    @default("Sem título")
@@ -90,4 +143,103 @@ model Page {
     updatedAt DateTime @updatedAt @map("updated_at")
 
     @@map("pages")
+}
+
+model Database {
+    id         String             @id @default(cuid())
+    pageId     String             @unique @map("page_id")
+    page       Page               @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    properties DatabaseProperty[]
+    rows       DatabaseRow[]
+    views      DatabaseView[]
+    createdAt  DateTime           @default(now()) @map("created_at")
+    updatedAt  DateTime           @updatedAt @map("updated_at")
+
+    @@map("databases")
+}
+
+model DatabaseProperty {
+    id         String          @id @default(cuid())
+    databaseId String          @map("database_id")
+    database   Database        @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+    name       String
+    type       PropertyType    @default(TEXT)
+    order      Int             @default(0)
+    config     Json?
+    values     DatabaseValue[]
+    createdAt  DateTime        @default(now()) @map("created_at")
+
+    @@map("database_properties")
+}
+
+model DatabaseRow {
+    id         String          @id @default(cuid())
+    databaseId String          @map("database_id")
+    database   Database        @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+    order      Int             @default(0)
+    values     DatabaseValue[]
+    createdAt  DateTime        @default(now()) @map("created_at")
+    updatedAt  DateTime        @updatedAt @map("updated_at")
+
+    @@map("database_rows")
+}
+
+model DatabaseValue {
+    id         String           @id @default(cuid())
+    rowId      String           @map("row_id")
+    row        DatabaseRow      @relation(fields: [rowId], references: [id], onDelete: Cascade)
+    propertyId String           @map("property_id")
+    property   DatabaseProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+    value      Json?
+
+    @@unique([rowId, propertyId])
+    @@map("database_values")
+}
+
+model DatabaseView {
+    id         String   @id @default(cuid())
+    databaseId String   @map("database_id")
+    database   Database @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+    name       String
+    type       ViewType @default(TABLE)
+    config     Json?
+    order      Int      @default(0)
+    createdAt  DateTime @default(now()) @map("created_at")
+
+    @@map("database_views")
+}
+
+model Block {
+    id      String    @id @default(cuid())
+    type    BlockType @default(TEXT)
+    order   Int       @default(0)
+    content Json      @default("{}")
+
+    pageId String @map("page_id")
+    page   Page   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@map("blocks")
+}
+
+model CalendarEvent {
+    id          String    @id @default(cuid())
+    title       String
+    description String?
+    startAt     DateTime  @map("start_at")
+    endAt       DateTime? @map("end_at")
+    allDay      Boolean   @default(false) @map("all_day")
+    color       String    @default("blue")
+    workspaceId String    @map("workspace_id")
+    workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+    pageId      String?   @map("page_id")
+    page        Page?     @relation(fields: [pageId], references: [id], onDelete: SetNull)
+    createdById String    @map("created_by_id")
+    createdBy   User      @relation(fields: [createdById], references: [id])
+    createdAt   DateTime  @default(now()) @map("created_at")
+    updatedAt   DateTime  @updatedAt @map("updated_at")
+
+    @@map("calendar_events")
 }
