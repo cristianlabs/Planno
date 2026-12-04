@@ -4,7 +4,7 @@ services:
     container_name: taskflow-postgres
     restart: unless-stopped
     ports:
-      - "5433:5432"
+      - "5434:5432"
     environment:
       POSTGRES_USER: taskflow
       POSTGRES_PASSWORD: taskflow

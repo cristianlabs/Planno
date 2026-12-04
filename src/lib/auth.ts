@@ -9,7 +9,7 @@ export const{
     signIn,
     signOut,
 } = NextAuth({
-    pages: {strategy: "jwt"},
+    session: {strategy: "jwt"},
     pages:{
         signIn: "/login",
     },
@@ -23,7 +23,7 @@ export const{
         async authorize(credentials){
             if(!credentials?.email || !credentials?.password) return null;
             const user = await prisma.user.findUnique({
-                where: {email: credentials.email},
+                where: {email: credentials.email as string},
             });
             if(!user) return null;
             const valid = await bcrypt.compare(

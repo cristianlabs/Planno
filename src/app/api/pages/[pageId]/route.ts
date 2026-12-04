@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { createPageSchema } from "@/lib/validations/page";
+import { updatePageSchema } from "@/lib/validations/page";
 
 type Ctx = { params: Promise<{ pageId: string }> };
 
@@ -43,7 +43,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     }
 
     const body = await req.json();
-    const result = createPageSchema.safeParse(body);
+    const result = updatePageSchema.safeParse(body);
     if (!result.success) {
         return Response.json({ Errors: result.error.flatten().fieldErrors }, { status: 422 })
     }

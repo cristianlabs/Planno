@@ -1,0 +1,12 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@layer base {
+    body {
+        @apply bg-white text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100;
+    }
+
+    button:not(:disabled) {
+        cursor: pointer;
+    }
+}

@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     if(!workspaceId){
         return Response.json({error:"workspaceId é obrigatório"},{status: 400});
     }
-    const member = await prisma.workspaceMember.findFirst({
+    const member = await prisma.workspaceMember.findUnique({
         where:{workspaceId_userId: {workspaceId, userId: session.user.id}},
     });
     if(!member){
@@ -39,7 +39,7 @@ export async function POST(req: Request){
     }
     
     const {title, icon, workspaceId, parentId} = result.data;
-    const member = await prisma.workspaceMember.findFirst({
+    const member = await prisma.workspaceMember.findUnique({
         where:{workspaceId_userId: {workspaceId, userId: session.user.id}},
     });
     if(!member || member.role === "GUEST"){
