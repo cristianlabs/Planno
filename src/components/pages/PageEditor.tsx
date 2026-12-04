@@ -121,8 +121,8 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, d
 
     async function exportMarkdown() {
         setShowMoreMenu(false);
-        const res = await fetch(`/api/pages/${page.id}/export?format=md`);
-        if (!res.ok) return;
+        const res = await fetch(`/api/pages/${page.id}/export`).catch(() => null);
+        if (!res?.ok) return alert("Não foi possível exportar a página.");
         const text = await res.text();
         const blob = new Blob([text], { type: "text/markdown" });
         const url = URL.createObjectURL(blob);
