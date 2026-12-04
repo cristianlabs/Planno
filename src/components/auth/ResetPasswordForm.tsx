@@ -42,7 +42,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     }
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form method="post" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
             <Input
                 label="Nova senha"
                 type="password"

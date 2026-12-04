@@ -46,7 +46,7 @@ export function CadastroForm() {
     }
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form method="post" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
             <Input
                 label="Nome"
                 placeholder="Seu nome"

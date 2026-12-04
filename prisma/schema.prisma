@@ -70,6 +70,16 @@ model PasswordReset {
     @@map("password_resets")
 }
 
+/// Tentativas de senha recentes por e-mail, para limitar quem tenta adivinhar.
+model LoginAttempt {
+    email     String   @id
+    count     Int
+    expiresAt DateTime @map("expires_at")
+
+    @@index([expiresAt])
+    @@map("login_attempts")
+}
+
 model Workspace {
     id        String   @id @default(cuid())
     name      String

@@ -58,7 +58,9 @@ export async function PUT(req: Request) {
         // Apagar primeiro garante que o código só sirva uma vez.
         const { count } = await tx.passwordReset.deleteMany({ where: valid });
         if (count === 0) return false;
-        await tx.user.update({ where: { id: reset.userId }, data: { password } });
+        const user = await tx.user.update({ where: { id: reset.userId }, data: { password } });
+        // Quem estava bloqueado por errar a senha já pode entrar com a nova.
+        await tx.loginAttempt.deleteMany({ where: { email: user.email } });
         await tx.passwordReset.deleteMany({ where: { userId: reset.userId } });
         return true;
     });

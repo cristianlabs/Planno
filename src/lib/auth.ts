@@ -1,8 +1,13 @@
-import NextAuth from "next-auth";
+import NextAuth, {CredentialsSignin} from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcrypt";
+import {allowAttempt, clearAttempts} from "@/lib/login-attempts";
 import {prisma} from "@/lib/prisma";
 import {loginSchema} from "@/lib/validations/auth";
+
+class TooManyAttempts extends CredentialsSignin {
+    code = "too_many_attempts";
+}
 
 export const{
     handlers: {GET, POST},
@@ -25,12 +30,14 @@ export const{
             const parsed = loginSchema.safeParse(credentials);
             if(!parsed.success) return null;
             const {email, password} = parsed.data;
+            if(!(await allowAttempt(email))) throw new TooManyAttempts();
             const user = await prisma.user.findUnique({
                 where: {email},
             });
             if(!user) return null;
             const valid = await bcrypt.compare(password, user.password);
             if(!valid) return null;
+            await clearAttempts(email);
             return{
                 id: user.id,
                 name: user.name,

@@ -29,7 +29,11 @@ export function LoginForm() {
         });
 
         if (res?.error) {
-            setServerError("Email ou senha incorretos");
+            setServerError(
+                res.code === "too_many_attempts"
+                    ? "Muitas tentativas. Aguarde 15 minutos ou redefina sua senha."
+                    : "Email ou senha incorretos"
+            );
             return;
         }
 
@@ -38,7 +42,7 @@ export function LoginForm() {
     }
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form method="post" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
             <Input
                 label="Email"
                 type="email"
@@ -58,7 +62,7 @@ export function LoginForm() {
             </Link>
 
             {serverError && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-400">
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-400">
                     {serverError}
                 </p>
             )}
