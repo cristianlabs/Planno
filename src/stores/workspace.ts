@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { WORKSPACE_COOKIE } from "@/lib/workspace-cookie";
 
 interface Workspace {
     id: string;
@@ -16,21 +16,21 @@ interface WorkspaceStore {
     currentWorkspace: () => Workspace | null;
 }
 
-export const useWorkspaceStore = create<WorkspaceStore>()(
-    persist(
-        (set, get) => ({
-            workspaces: [],
-            currentWorkspaceId: null,
-            setWorkspaces: (workspaces) => set({ workspaces }),
-            setCurrentWorkspace: (id) => set({ currentWorkspaceId: id }),
-            currentWorkspace: () => {
-                const { workspaces, currentWorkspaceId } = get();
-                return workspaces.find((w) => w.id === currentWorkspaceId) ?? workspaces[0] ?? null;
-            },
-        }),
-        {
-            name: "taskflow-current-workspace",
-            partialize: (s) => ({ currentWorkspaceId: s.currentWorkspaceId }),
-        }
-    )
-);
+function savedWorkspaceId() {
+    return document.cookie.split("; ").find((c) => c.startsWith(`${WORKSPACE_COOKIE}=`))?.split("=")[1] ?? null;
+}
+
+export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => ({
+    workspaces: [],
+    currentWorkspaceId: null,
+    setWorkspaces: (workspaces) =>
+        set((s) => ({ workspaces, currentWorkspaceId: s.currentWorkspaceId ?? savedWorkspaceId() })),
+    setCurrentWorkspace: (id) => {
+        document.cookie = `${WORKSPACE_COOKIE}=${id}; path=/; max-age=31536000; samesite=lax`;
+        set({ currentWorkspaceId: id });
+    },
+    currentWorkspace: () => {
+        const { workspaces, currentWorkspaceId } = get();
+        return workspaces.find((w) => w.id === currentWorkspaceId) ?? workspaces[0] ?? null;
+    },
+}));

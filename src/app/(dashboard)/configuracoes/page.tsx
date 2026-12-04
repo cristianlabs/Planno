@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getCurrentWorkspaceId } from "@/lib/workspace";
 import { redirect } from "next/navigation";
 import { ConfiguracoesClient } from "./ConfiguracoesClient";
 
@@ -9,13 +10,16 @@ export default async function ConfiguracoesPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
+  const workspaceId = await getCurrentWorkspaceId(session.user.id);
+  if (!workspaceId) redirect("/inicio");
+
   const [user, membership] = await Promise.all([
     prisma.user.findUnique({
       where: { id: session.user.id },
       select: { id: true, name: true, email: true, avatar: true, createdAt: true },
     }),
-    prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id },
+    prisma.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId, userId: session.user.id } },
       include: {
         workspace: {
           include: {
@@ -33,6 +37,7 @@ export default async function ConfiguracoesPage() {
 
   return (
     <ConfiguracoesClient
+      key={workspaceId}
       user={{ id: user.id, name: user.name, email: user.email, avatar: user.avatar }}
       workspace={{
         id: membership.workspace.id,

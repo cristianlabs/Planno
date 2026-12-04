@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getCurrentWorkspaceId } from "@/lib/workspace";
 import { redirect } from "next/navigation";
 import { CalendarView } from "@/components/calendar/CalendarView";
 
@@ -7,10 +8,12 @@ export default async function CalendarioPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: session.user.id },
+  const workspaceId = await getCurrentWorkspaceId(session.user.id);
+  if (!workspaceId) redirect("/inicio");
+
+  const membership = await prisma.workspaceMember.findUnique({
+    where: { workspaceId_userId: { workspaceId, userId: session.user.id } },
     include: { workspace: true },
-    orderBy: { joinedAt: "asc" },
   });
 
   if (!membership) redirect("/inicio");

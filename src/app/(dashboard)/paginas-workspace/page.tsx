@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getCurrentWorkspaceId } from "@/lib/workspace";
 import { redirect } from "next/navigation";
 import { PaginasAreaClient } from "@/components/paginas/PaginasAreaClient";
 
@@ -15,8 +16,8 @@ export default async function PaginasWorkspacePage() {
     orderBy: { joinedAt: "asc" },
   });
 
-  if (memberships.length === 0) redirect("/inicio");
-  const workspaceId = memberships[0].workspaceId;
+  const workspaceId = await getCurrentWorkspaceId(session.user.id);
+  if (!workspaceId) redirect("/inicio");
 
   // Workspace pages (with parent = null → root pages)
   const workspacePages = await prisma.page.findMany({

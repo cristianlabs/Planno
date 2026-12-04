@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { usePagesStore } from "@/stores/pages";
+import { useWorkspaceStore } from "@/stores/workspace";
 import { TiptapEditor } from "@/components/editor/TiptapEditor";
 import { DatabasePage } from "@/components/database/DatabasePage";
 import { CommentsPanel } from "@/components/comments/CommentsPanel";
@@ -48,6 +49,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, d
     const titleRef = useRef<HTMLDivElement>(null);
     const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     const { updatePage } = usePagesStore();
+    const setCurrentWorkspace = useWorkspaceStore((s) => s.setCurrentWorkspace);
     const comments = {
         pageId: page.id,
         currentUserId,
@@ -62,6 +64,9 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, d
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // Um link do sino ou da busca pode abrir uma página de outro workspace.
+    useEffect(() => setCurrentWorkspace(workspaceId), [workspaceId, setCurrentWorkspace]);
 
     const patch = useCallback(
         async (data: Record<string, unknown>) => {

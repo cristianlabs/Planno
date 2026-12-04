@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+    Check,
     Home,
     Star,
     Trash2,
@@ -18,6 +19,7 @@ import {
 import { clsx } from "clsx";
 import { useSession, signOut } from "next-auth/react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Popover } from "@/components/ui/Popover";
 import { SidebarPageTree } from "./SidebarPageTree";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { usePagesStore } from "@/stores/pages";
@@ -44,25 +46,25 @@ export function Sidebar() {
     const { currentWorkspace, workspaces, setWorkspaces, setCurrentWorkspace } = useWorkspaceStore();
     const { setPages, setLoading, addPage } = usePagesStore();
 
+    const [menuOpen, setMenuOpen] = useState(false);
+    const menuRef = useRef<HTMLDivElement>(null);
+
     const workspace = currentWorkspace();
 
     useEffect(() => {
         fetch("/api/workspaces")
             .then((r) => r.json())
             .then((data) => {
-                if (Array.isArray(data)) {
-                    setWorkspaces(data);
-                    if (!useWorkspaceStore.getState().currentWorkspaceId && data[0]) {
-                        setCurrentWorkspace(data[0].id);
-                    }
-                }
+                if (Array.isArray(data)) setWorkspaces(data);
             });
-    }, [setWorkspaces, setCurrentWorkspace]);
+    }, [setWorkspaces]);
 
     const loadPages = useCallback(async (workspaceId: string) => {
         setLoading(true);
         const res = await fetch(`/api/pages?workspaceId=${workspaceId}`);
         const data = await res.json();
+        // Se o workspace mudou durante a busca, esta resposta já não serve.
+        if (useWorkspaceStore.getState().currentWorkspace()?.id !== workspaceId) return;
         if (Array.isArray(data)) setPages(data);
         setLoading(false);
     }, [setPages, setLoading]);
@@ -70,6 +72,15 @@ export function Sidebar() {
     useEffect(() => {
         if (workspace?.id) loadPages(workspace.id);
     }, [workspace?.id, loadPages]);
+
+    function switchWorkspace(id: string) {
+        setMenuOpen(false);
+        if (id === workspace?.id) return;
+        setCurrentWorkspace(id);
+        // A página aberta é do workspace anterior; as outras telas só precisam se atualizar.
+        if (pathname.startsWith("/paginas/")) router.push("/paginas-workspace");
+        else router.refresh();
+    }
 
     async function handleNewPage(parentId?: string) {
         if (!workspace) return;
@@ -88,14 +99,36 @@ export function Sidebar() {
     return (
         <aside className="flex h-full w-60 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
             {}
-            <div className="flex items-center gap-2 border-b border-neutral-200 px-3 py-3 dark:border-neutral-800">
-                <div className="flex h-6 w-6 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">
-                    {workspace?.icon ?? workspace?.name?.[0]?.toUpperCase() ?? "T"}
-                </div>
-                <span className="flex-1 truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                    {workspace?.name ?? "TaskFlow"}
-                </span>
-                <ChevronDown className="h-4 w-4 text-neutral-400" />
+            <div ref={menuRef} className="border-b border-neutral-200 dark:border-neutral-800">
+                <button
+                    onClick={() => setMenuOpen((v) => !v)}
+                    aria-label="Trocar de workspace"
+                    aria-expanded={menuOpen}
+                    className="flex w-full items-center gap-2 px-3 py-3 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                >
+                    <WorkspaceIcon workspace={workspace} />
+                    <span className="flex-1 truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                        {workspace?.name ?? "TaskFlow"}
+                    </span>
+                    <ChevronDown className="h-4 w-4 text-neutral-400" />
+                </button>
+
+                {menuOpen && (
+                    <Popover anchorRef={menuRef} onClose={() => setMenuOpen(false)} className="w-60 p-1">
+                        {workspaces.map((w) => (
+                            <button
+                                key={w.id}
+                                onClick={() => switchWorkspace(w.id)}
+                                aria-current={w.id === workspace?.id}
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                                <WorkspaceIcon workspace={w} />
+                                <span className="flex-1 truncate">{w.name}</span>
+                                {w.id === workspace?.id && <Check className="h-4 w-4 text-blue-600" />}
+                            </button>
+                        ))}
+                    </Popover>
+                )}
             </div>
 
             {/* Nav */}
@@ -162,5 +195,13 @@ export function Sidebar() {
                 </div>
             )}
         </aside>
+    );
+}
+
+function WorkspaceIcon({ workspace }: { workspace: { name: string; icon?: string | null } | null }) {
+    return (
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">
+            {workspace?.icon ?? workspace?.name[0]?.toUpperCase() ?? "T"}
+        </span>
     );
 }
