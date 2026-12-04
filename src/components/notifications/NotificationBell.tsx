@@ -28,7 +28,11 @@ export function NotificationBell() {
     if (res.ok) setNotifs(await res.json());
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 60_000);
+    return () => clearInterval(timer);
+  }, [load]);
 
   useEffect(() => {
     if (!open) return;

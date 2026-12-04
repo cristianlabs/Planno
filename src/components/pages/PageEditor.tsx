@@ -9,6 +9,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { usePagesStore } from "@/stores/pages";
 import { TiptapEditor } from "@/components/editor/TiptapEditor";
 import { DatabasePage } from "@/components/database/DatabasePage";
+import { CommentsPanel } from "@/components/comments/CommentsPanel";
 import { CalendarView } from "@/components/calendar/CalendarView";
 import type { DatabaseData } from "@/types/database";
 
@@ -37,7 +38,7 @@ interface PageEditorProps {
 
 const EMOJI_LIST = ["📄", "📝", "⭐", "🏠", "💡", "📚", "🎯", "✅", "🗓️", "💰", "🚀", "🎨", "🌱", "❤️", "🔖"];
 
-export function PageEditor({ page: initialPage, canEdit, initialContent, database, currentUserId, workspaceId }: PageEditorProps) {
+export function PageEditor({ page: initialPage, canEdit, role, initialContent, database, currentUserId, workspaceMembers, workspaceId }: PageEditorProps) {
     const router = useRouter();
     const [page, setPage] = useState(initialPage);
     const [db, setDb] = useState<DatabaseData | null>(database);
@@ -282,6 +283,14 @@ export function PageEditor({ page: initialPage, canEdit, initialContent, databas
                     />
                 </div>
             )}
+
+            <CommentsPanel
+                pageId={page.id}
+                currentUserId={currentUserId}
+                canComment={canEdit}
+                canModerate={role === "OWNER" || role === "ADMIN"}
+                members={workspaceMembers.map((m) => m.user)}
+            />
         </div>
     );
 }

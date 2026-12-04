@@ -1,0 +1,83 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { z } from "zod";
+
+type Ctx = { params: Promise<{ pageId: string }> };
+
+const createSchema = z.object({
+    body: z.string().trim().min(1, "Escreva um comentário").max(5000, "Comentário muito longo"),
+    mentionIds: z.array(z.string()).default([]),
+});
+
+const commentInclude = {
+    author: { select: { id: true, name: true, avatar: true } },
+    mentions: { select: { user: { select: { id: true, name: true } } } },
+};
+
+async function getPage(pageId: string, userId: string) {
+    const page = await prisma.page.findUnique({
+        where: { id: pageId },
+        include: { workspace: { include: { members: { select: { userId: true, role: true } } } } },
+    });
+    const members = page?.workspace.members ?? [];
+    return { page, members, member: members.find((m) => m.userId === userId) ?? null };
+}
+
+export async function GET(_req: Request, { params }: Ctx) {
+    const session = await auth();
+    if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
+
+    const { pageId } = await params;
+    const { page, member } = await getPage(pageId, session.user.id);
+    if (!page || !member) return Response.json({ error: "Não encontrado" }, { status: 404 });
+
+    const comments = await prisma.comment.findMany({
+        where: { pageId },
+        include: commentInclude,
+        orderBy: { createdAt: "asc" },
+    });
+    return Response.json(comments);
+}
+
+export async function POST(req: Request, { params }: Ctx) {
+    const session = await auth();
+    if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
+    const authorId = session.user.id;
+
+    const { pageId } = await params;
+    const { page, members, member } = await getPage(pageId, authorId);
+    if (!page || !member) return Response.json({ error: "Não encontrado" }, { status: 404 });
+    if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
+
+    const parsed = createSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return Response.json({ error: parsed.error.issues[0].message }, { status: 422 });
+    const { body } = parsed.data;
+
+    // Só dá para mencionar quem participa do workspace.
+    const mentioned = [...new Set(parsed.data.mentionIds)].filter((id) => members.some((m) => m.userId === id));
+
+    const comment = await prisma.$transaction(async (tx) => {
+        const created = await tx.comment.create({
+            data: { body, pageId, authorId, mentions: { create: mentioned.map((userId) => ({ userId })) } },
+            include: commentInclude,
+        });
+        await tx.notification.createMany({
+            data: mentioned
+                .filter((userId) => userId !== authorId)
+                .map((userId) => ({
+                    userId,
+                    type: "MENTION",
+                    data: {
+                        commentId: created.id,
+                        pageId,
+                        pageTitle: page.title,
+                        authorName: created.author.name,
+                        body: body.slice(0, 200),
+                    },
+                })),
+        });
+        return created;
+    });
+
+    return Response.json(comment, { status: 201 });
+}

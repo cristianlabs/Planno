@@ -21,6 +21,10 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   const canDelete = comment.authorId === session.user.id || member.role === "OWNER" || member.role === "ADMIN";
   if (!canDelete) return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-  await prisma.comment.delete({ where: { id: commentId } });
+  // A notificação guarda um trecho do comentário, então some junto com ele.
+  await prisma.$transaction([
+    prisma.notification.deleteMany({ where: { data: { path: ["commentId"], equals: commentId } } }),
+    prisma.comment.delete({ where: { id: commentId } }),
+  ]);
   return Response.json({ ok: true });
 }
