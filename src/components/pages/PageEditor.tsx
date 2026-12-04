@@ -1,0 +1,298 @@
+"use client";
+
+import { useState, useRef, useCallback, useEffect } from "react";
+import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays } from "lucide-react";
+import { clsx } from "clsx";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/Button";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { usePagesStore } from "@/stores/pages";
+import { TiptapEditor } from "@/components/editor/TiptapEditor";
+import { DatabasePage } from "@/components/database/DatabasePage";
+import { CommentsPanel } from "@/components/comments/CommentsPanel";
+import { CalendarView } from "@/components/calendar/CalendarView";
+import type { DatabaseData } from "@/types/database";
+
+interface WorkspaceMember {
+    user: { id: string; name: string };
+}
+
+interface PageEditorProps {
+    page: {
+        id: string;
+        title: string;
+        icon?: string | null;
+        cover?: string | null;
+        favorite: boolean;
+        archived: boolean;
+        isDatabase: boolean;
+    };
+    canEdit: boolean;
+    role: string;
+    initialContent: object | null;
+    database: DatabaseData | null;
+    currentUserId: string;
+    workspaceMembers: WorkspaceMember[];
+    workspaceId: string;
+}
+
+const EMOJI_LIST = ["📄", "📝", "⭐", "🏠", "💡", "📚", "🎯", "✅", "🗓️", "💰", "🚀", "🎨", "🌱", "❤️", "🔖"];
+
+export function PageEditor({ page: initialPage, canEdit, initialContent, database, currentUserId, workspaceMembers, workspaceId }: PageEditorProps) {
+    const router = useRouter();
+    const [page, setPage] = useState(initialPage);
+    const [db, setDb] = useState<DatabaseData | null>(database);
+    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+    const [showMoreMenu, setShowMoreMenu] = useState(false);
+    const [showPageCalendar, setShowPageCalendar] = useState(false);
+    const titleRef = useRef<HTMLDivElement>(null);
+    const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const { updatePage } = usePagesStore();
+
+    useEffect(() => {
+        if (titleRef.current && page.title && page.title !== "Sem título") {
+            titleRef.current.innerText = page.title;
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const patch = useCallback(
+        async (data: Record<string, unknown>) => {
+            const res = await fetch(`/api/pages/${page.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(data),
+            });
+            if (res.ok) {
+                const updated = await res.json();
+                setPage((p) => ({ ...p, ...updated }));
+                updatePage(page.id, updated);
+            }
+        },
+        [page.id, updatePage]
+    );
+
+    function onTitleInput() {
+        if (!titleRef.current || !canEdit) return;
+        const title = titleRef.current.innerText.trim() || "Sem título";
+        if (saveTimeout.current) clearTimeout(saveTimeout.current);
+        saveTimeout.current = setTimeout(() => {
+            patch({ title });
+            updatePage(page.id, { title });
+        }, 600);
+    }
+
+    function onTitleKeyDown(e: React.KeyboardEvent) {
+        if (e.key === "Enter") e.preventDefault();
+    }
+
+    async function toggleFavorite() {
+        await patch({ favorite: !page.favorite });
+    }
+
+    async function moveToTrash() {
+        await patch({ deleted: true });
+        router.push("/inicio");
+    }
+
+    async function toggleArchive() {
+        await patch({ archived: !page.archived });
+        if (!page.archived) router.push("/inicio");
+    }
+
+    function pickEmoji(emoji: string) {
+        setPage((p) => ({ ...p, icon: emoji }));
+        patch({ icon: emoji });
+        setShowEmojiPicker(false);
+    }
+
+    function removeIcon() {
+        setPage((p) => ({ ...p, icon: null }));
+        patch({ icon: null });
+        setShowEmojiPicker(false);
+    }
+
+    async function exportMarkdown() {
+        setShowMoreMenu(false);
+        const res = await fetch(`/api/pages/${page.id}/export?format=md`);
+        if (!res.ok) return;
+        const text = await res.text();
+        const blob = new Blob([text], { type: "text/markdown" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${page.title || "pagina"}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    async function convertToDatabase() {
+        setShowMoreMenu(false);
+        const res = await fetch(`/api/pages/${page.id}/database`, { method: "POST" });
+        if (res.ok) {
+            const newDb = await res.json();
+            setPage((p) => ({ ...p, isDatabase: true }));
+            setDb(newDb);
+        }
+    }
+
+    return (
+        <div className="mx-auto max-w-5xl px-8 pb-24 pt-16">
+            {/* Icon */}
+            <div className="relative mb-3">
+                {page.icon ? (
+                    <button
+                        onClick={() => canEdit && setShowEmojiPicker((v) => !v)}
+                        className="text-5xl leading-none transition-transform hover:scale-110"
+                    >
+                        {page.icon}
+                    </button>
+                ) : canEdit ? (
+                    <button
+                        onClick={() => setShowEmojiPicker((v) => !v)}
+                        className="rounded-md px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                        + Adicionar ícone
+                    </button>
+                ) : null}
+
+                {showEmojiPicker && (
+                    <div className="absolute top-full z-50 mt-2 flex flex-wrap gap-1 rounded-xl border border-neutral-200 bg-white p-3 shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
+                        {EMOJI_LIST.map((e) => (
+                            <button
+                                key={e}
+                                onClick={() => pickEmoji(e)}
+                                className="rounded p-1 text-xl hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                                {e}
+                            </button>
+                        ))}
+                        <button
+                            onClick={removeIcon}
+                            className="mt-1 w-full rounded px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        >
+                            Remover ícone
+                        </button>
+                    </div>
+                )}
+            </div>
+
+            {/* Title */}
+            <div
+                ref={titleRef}
+                contentEditable={canEdit}
+                suppressContentEditableWarning
+                onInput={onTitleInput}
+                onKeyDown={onTitleKeyDown}
+                className={clsx(
+                    "mb-4 min-h-[1.2em] w-full text-4xl font-bold text-neutral-900 outline-none dark:text-neutral-100",
+                    !canEdit && "pointer-events-none select-none"
+                )}
+                data-placeholder="Sem título"
+            />
+
+            {/* Actions bar */}
+            <div className="mb-8 flex items-center gap-1 border-b border-neutral-100 pb-4 dark:border-neutral-800">
+                <Tooltip content={page.favorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}>
+                    <Button variant="ghost" size="sm" onClick={toggleFavorite}>
+                        <Star
+                            className={clsx("h-4 w-4", page.favorite ? "fill-yellow-400 text-yellow-400" : "text-neutral-400")}
+                        />
+                    </Button>
+                </Tooltip>
+
+                {canEdit && (
+                    <>
+                        <Tooltip content={page.archived ? "Desarquivar" : "Arquivar"}>
+                            <Button variant="ghost" size="sm" onClick={toggleArchive}>
+                                <Archive className="h-4 w-4 text-neutral-400" />
+                            </Button>
+                        </Tooltip>
+
+                        <Tooltip content="Mover para lixeira" side="bottom">
+                            <Button variant="ghost" size="sm" onClick={moveToTrash}>
+                                <Trash2 className="h-4 w-4 text-neutral-400" />
+                            </Button>
+                        </Tooltip>
+                    </>
+                )}
+
+                <div className="relative ml-auto">
+                    <Button variant="ghost" size="sm" onClick={() => setShowMoreMenu((v) => !v)}>
+                        <MoreHorizontal className="h-4 w-4 text-neutral-400" />
+                    </Button>
+
+                    {showMoreMenu && (
+                        <div className="absolute right-0 top-full z-50 mt-1 w-52 rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+                            {canEdit && !page.isDatabase && (
+                                <button
+                                    onClick={convertToDatabase}
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                >
+                                    <Database className="h-4 w-4 text-neutral-500" />
+                                    Converter em banco de dados
+                                </button>
+                            )}
+                            {!page.isDatabase && (
+                                <button
+                                    onClick={exportMarkdown}
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                >
+                                    <Download className="h-4 w-4 text-neutral-500" />
+                                    Exportar como Markdown
+                                </button>
+                            )}
+                            <button
+                                onClick={() => { setShowPageCalendar((v) => !v); setShowMoreMenu(false); }}
+                                className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                                <CalendarDays className="h-4 w-4 text-neutral-500" />
+                                {showPageCalendar ? "Ocultar calendário" : "Adicionar calendário"}
+                            </button>
+                            {page.isDatabase && (
+                                <p className="px-3 py-2 text-xs text-neutral-400">Esta página é um banco de dados</p>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* Content: editor ou banco de dados */}
+            {page.isDatabase && db ? (
+                <DatabasePage db={db} canEdit={canEdit} />
+            ) : (
+                <TiptapEditor
+                    pageId={page.id}
+                    canEdit={canEdit}
+                    initialContent={initialContent}
+                />
+            )}
+
+            {/* Page calendar */}
+            {showPageCalendar && (
+                <div className="mt-10 border-t border-neutral-100 pt-8 dark:border-neutral-800">
+                    <div className="mb-4 flex items-center gap-2">
+                        <CalendarDays className="h-5 w-5 text-blue-600" />
+                        <h3 className="font-semibold text-neutral-800 dark:text-neutral-200">Calendário desta página</h3>
+                    </div>
+                    <CalendarView
+                        workspaceId={workspaceId}
+                        pageId={page.id}
+                        currentUserId={currentUserId}
+                        canEdit={canEdit}
+                    />
+                </div>
+            )}
+
+            {/* Comments */}
+            <div className="mt-10 border-t border-neutral-100 pt-8 dark:border-neutral-800">
+                <CommentsPanel
+                    pageId={page.id}
+                    currentUserId={currentUserId}
+                    canEdit={canEdit}
+                    workspaceMembers={workspaceMembers}
+                />
+            </div>
+        </div>
+    );
+}

@@ -87,7 +87,7 @@ export function Sidebar() {
 
     return (
         <aside className="flex h-full w-60 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
-            {/* Workspace selector */}
+            {}
             <div className="flex items-center gap-2 border-b border-neutral-200 px-3 py-3 dark:border-neutral-800">
                 <div suppressHydrationWarning className="flex h-6 w-6 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">
                     {workspace?.icon ?? workspace?.name?.[0]?.toUpperCase() ?? "T"}
@@ -117,7 +117,7 @@ export function Sidebar() {
                 ))}
             </nav>
 
-            {/* Search button */}
+            {}
             <button
                 onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }))}
                 className="mx-2 mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
@@ -129,7 +129,7 @@ export function Sidebar() {
 
             <div className="mx-2 my-1 border-t border-neutral-200 dark:border-neutral-800" />
 
-            {/* Pages section */}
+            {}
             <div className="flex flex-col flex-1 overflow-y-auto p-2">
                 <div className="mb-1 flex items-center justify-between px-2">
                     <span className="text-xs font-semibold uppercase tracking-wide text-neutral-400">

@@ -45,7 +45,7 @@ export function DatabasePage({ db, canEdit }: DatabasePageProps) {
                 ))}
             </div>
 
-            {/* View content */}
+            {}
             <div className="pt-2">
                 {(!activeView || activeView.type === "TABLE") && (
                     <TableView db={db} canEdit={canEdit} />

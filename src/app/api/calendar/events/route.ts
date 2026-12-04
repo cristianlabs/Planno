@@ -1,0 +1,66 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+export async function GET(req: Request) {
+    const session = await auth();
+    if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
+
+    const { searchParams } = new URL(req.url);
+    const workspaceId = searchParams.get("workspaceId");
+    const pageId = searchParams.get("pageId");
+    const from = searchParams.get("from");
+    const to = searchParams.get("to");
+
+    if (!workspaceId) return Response.json({ error: "workspaceId obrigatório" }, { status: 400 });
+
+    const member = await prisma.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId: session.user.id } },
+    });
+    if (!member) return Response.json({ error: "Não autorizado" }, { status: 403 });
+
+    const events = await prisma.calendarEvent.findMany({
+        where: {
+            workspaceId,
+            ...(pageId ? { pageId } : {}),
+            ...(from && to ? { startAt: { gte: new Date(from), lte: new Date(to) } } : {}),
+        },
+        include: { createdBy: { select: { id: true, name: true } } },
+        orderBy: { startAt: "asc" },
+    });
+
+    return Response.json(events);
+}
+
+export async function POST(req: Request) {
+    const session = await auth();
+    if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
+
+    const body = await req.json();
+    const { workspaceId, pageId, title, description, startAt, endAt, allDay, color } = body;
+
+    if (!workspaceId || !title || !startAt) {
+        return Response.json({ error: "workspaceId, title e startAt são obrigatórios" }, { status: 400 });
+    }
+
+    const member = await prisma.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId: session.user.id } },
+    });
+    if (!member || member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
+
+    const event = await prisma.calendarEvent.create({
+        data: {
+            title,
+            description: description || null,
+            startAt: new Date(startAt),
+            endAt: endAt ? new Date(endAt) : null,
+            allDay: allDay ?? false,
+            color: color ?? "blue",
+            workspaceId,
+            pageId: pageId || null,
+            createdById: session.user.id,
+        },
+        include: { createdBy: { select: { id: true, name: true } } },
+    });
+
+    return Response.json(event, { status: 201 });
+}

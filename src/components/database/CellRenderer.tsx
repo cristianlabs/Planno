@@ -54,8 +54,6 @@ export function CellRenderer({ dbId, property, value, canEdit, onChange, onUpdat
     }
 }
 
-// ─── Text ─────────────────────────────────────────────────────────────────────
-
 function TextCell({ value, canEdit, onChange }: { value: string; canEdit: boolean; onChange: (v: unknown) => void }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(value ?? "");
@@ -92,7 +90,6 @@ function TextCell({ value, canEdit, onChange }: { value: string; canEdit: boolea
     );
 }
 
-// ─── Number ───────────────────────────────────────────────────────────────────
 
 function NumberCell({ value, canEdit, onChange }: { value: number; canEdit: boolean; onChange: (v: unknown) => void }) {
     const [editing, setEditing] = useState(false);
@@ -132,8 +129,6 @@ function NumberCell({ value, canEdit, onChange }: { value: number; canEdit: bool
     );
 }
 
-// ─── Checkbox ─────────────────────────────────────────────────────────────────
-
 function CheckboxCell({ value, canEdit, onChange }: { value: boolean; canEdit: boolean; onChange: (v: unknown) => void }) {
     return (
         <div className="flex justify-center py-1">
@@ -147,8 +142,6 @@ function CheckboxCell({ value, canEdit, onChange }: { value: boolean; canEdit: b
         </div>
     );
 }
-
-// ─── Date ─────────────────────────────────────────────────────────────────────
 
 function DateCell({ value, canEdit, onChange }: { value: string; canEdit: boolean; onChange: (v: unknown) => void }) {
     return (
@@ -166,8 +159,6 @@ function DateCell({ value, canEdit, onChange }: { value: string; canEdit: boolea
         </div>
     );
 }
-
-// ─── Select ───────────────────────────────────────────────────────────────────
 
 function SelectCell({
     dbId, property, value, canEdit, onChange, onUpdateConfig,
@@ -286,8 +277,6 @@ function SelectDropdown({
         </div>
     );
 }
-
-// ─── Multi-Select ─────────────────────────────────────────────────────────────
 
 function MultiSelectCell({
     dbId, property, value, canEdit, onChange, onUpdateConfig,
