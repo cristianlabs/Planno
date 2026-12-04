@@ -14,3 +14,12 @@ export const updatePageSchema = z.object({
     archived: z.boolean().optional(),
     deleted: z.boolean().optional(),
 });
+
+export const saveContentSchema = z.object({
+    content: z.record(z.string(), z.unknown()),
+    /** Versão que o editor carregou; null se a página ainda não tinha texto. */
+    version: z.string().nullable(),
+    editorId: z.string().min(1).max(64),
+    /** Em caso de conflito, guarda o texto em uma página nova em vez de recusar. */
+    copyOnConflict: z.boolean().default(false),
+});

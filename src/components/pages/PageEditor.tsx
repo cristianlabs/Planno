@@ -31,6 +31,8 @@ interface PageEditorProps {
     canEdit: boolean;
     role: string;
     initialContent: object | null;
+    contentVersion: string | null;
+    editorId: string;
     database: DatabaseData | null;
     currentUserId: string;
     workspaceMembers: WorkspaceMember[];
@@ -39,7 +41,7 @@ interface PageEditorProps {
 
 const EMOJI_LIST = ["📄", "📝", "⭐", "🏠", "💡", "📚", "🎯", "✅", "🗓️", "💰", "🚀", "🎨", "🌱", "❤️", "🔖"];
 
-export function PageEditor({ page: initialPage, canEdit, role, initialContent, database, currentUserId, workspaceMembers, workspaceId }: PageEditorProps) {
+export function PageEditor({ page: initialPage, canEdit, role, initialContent, contentVersion, editorId, database, currentUserId, workspaceMembers, workspaceId }: PageEditorProps) {
     const router = useRouter();
     const [page, setPage] = useState(initialPage);
     const [db, setDb] = useState<DatabaseData | null>(database);
@@ -277,6 +279,8 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, d
                     pageId={page.id}
                     canEdit={canEdit}
                     initialContent={initialContent}
+                    contentVersion={contentVersion}
+                    editorId={editorId}
                 />
             )}
 

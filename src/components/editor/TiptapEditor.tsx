@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Image } from "@tiptap/extension-image";
@@ -13,6 +14,8 @@ import type { Editor, Range } from "@tiptap/core";
 import { clsx } from "clsx";
 import tippy, { type Instance } from "tippy.js";
 import { createRoot } from "react-dom/client";
+import { Button } from "@/components/ui/Button";
+import { usePagesStore } from "@/stores/pages";
 import { Callout } from "./extensions/Callout";
 import { Toggle, ToggleSummary } from "./extensions/Toggle";
 import { BubbleMenuBar } from "./BubbleMenuBar";
@@ -110,31 +113,48 @@ interface TiptapEditorProps {
   pageId: string;
   canEdit: boolean;
   initialContent: object | null;
+  contentVersion: string | null;
+  editorId: string;
 }
 
-type SaveStatus = "saved" | "saving" | "unsaved" | "error";
+type SaveStatus = "saved" | "saving" | "unsaved" | "error" | "conflict";
 
-const SAVE_LABELS: Record<Exclude<SaveStatus, "saved">, string> = {
+const SAVE_LABELS: Record<Exclude<SaveStatus, "saved" | "conflict">, string> = {
   saving: "Salvando…",
   unsaved: "Não salvo",
   error: "Não foi possível salvar. Tentar de novo",
 };
 
-export function TiptapEditor({ pageId, canEdit, initialContent }: TiptapEditorProps) {
+export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, editorId }: TiptapEditorProps) {
+  const router = useRouter();
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<object | null>(null);
   const saving = useRef(false);
+  const leaving = useRef(false);
 
   const putContent = useCallback(
-    (content: object, keepalive = false) =>
+    (content: object, { copyOnConflict = false, keepalive = false } = {}) =>
       fetch(`/api/pages/${pageId}/content`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ content, version: contentVersion, editorId, copyOnConflict }),
         keepalive,
       }),
-    [pageId]
+    [pageId, contentVersion, editorId]
+  );
+
+  /** Salva e, se a página mudou em outro lugar, guarda o texto em uma cópia. */
+  const saveOrCopy = useCallback(
+    async (content: object) => {
+      const res = await putContent(content, { copyOnConflict: true });
+      const { copy } = res.ok ? await res.json() : {};
+      const { pages, addPage } = usePagesStore.getState();
+      // A barra lateral pode já estar mostrando outro workspace.
+      if (copy && pages.some((p) => p.id === pageId)) addPage({ ...copy, _count: { children: 0, blocks: 1 } });
+      return res;
+    },
+    [pageId, putContent]
   );
 
   // Um salvamento por vez, para uma versão antiga nunca sobrescrever uma mais nova.
@@ -146,17 +166,21 @@ export function TiptapEditor({ pageId, canEdit, initialContent }: TiptapEditorPr
       const content = pending.current;
       pending.current = null;
       setSaveStatus("saving");
-      const ok = await putContent(content).then((r) => r.ok, () => false);
-      if (!ok) {
+      const res = await (leaving.current ? saveOrCopy(content) : putContent(content)).catch(() => null);
+      if (!res?.ok) {
         pending.current ??= content;
+        const conflict = res?.status === 409;
+        // Saiu da página durante o salvamento: não há mais onde perguntar, então guarda em uma cópia.
+        if (conflict && leaving.current) continue;
+        if (saveTimer.current) clearTimeout(saveTimer.current);
         saving.current = false;
-        setSaveStatus("error");
+        setSaveStatus(conflict ? "conflict" : "error");
         return;
       }
     }
     saving.current = false;
     setSaveStatus("saved");
-  }, [putContent]);
+  }, [putContent, saveOrCopy]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -184,21 +208,48 @@ export function TiptapEditor({ pageId, canEdit, initialContent }: TiptapEditorPr
     },
   });
 
+  const conflict = saveStatus === "conflict";
   useEffect(() => {
+    editor?.setEditable(canEdit && !conflict, false);
+  }, [editor, canEdit, conflict]);
+
+  async function resolveConflict(keepCopy: boolean) {
+    if (keepCopy && pending.current) {
+      const res = await saveOrCopy(pending.current).catch(() => null);
+      if (!res?.ok) return alert("Não foi possível guardar a cópia. Tente de novo.");
+    }
+    pending.current = null;
+    router.refresh();
+  }
+
+  useEffect(() => {
+    leaving.current = false;
     // Fechar ou recarregar a aba: keepalive deixa a requisição terminar.
     function onPageHide() {
-      if (pending.current) putContent(pending.current, true).catch(() => {});
+      if (pending.current) putContent(pending.current, { copyOnConflict: true, keepalive: true }).catch(() => {});
     }
     window.addEventListener("pagehide", onPageHide);
     return () => {
       window.removeEventListener("pagehide", onPageHide);
+      leaving.current = true;
       save();
     };
   }, [save, putContent]);
 
   return (
     <div className="relative">
-      {canEdit && saveStatus !== "saved" && (
+      {conflict && (
+        <div role="alert" className="sticky top-4 z-10 mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <p className="font-medium">Esta página foi alterada por outra pessoa ou em outra aba.</p>
+          <p className="mt-1">Suas últimas alterações ainda não foram salvas. O que fazer com o seu texto?</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => resolveConflict(true)}>Guardar em uma cópia</Button>
+            <Button size="sm" variant="ghost" onClick={() => resolveConflict(false)}>Descartar</Button>
+          </div>
+        </div>
+      )}
+
+      {canEdit && saveStatus !== "saved" && saveStatus !== "conflict" && (
         <button
           onClick={save}
           disabled={saveStatus !== "error"}

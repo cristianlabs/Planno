@@ -1,5 +1,7 @@
+import type { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { saveContentSchema } from "@/lib/validations/page";
 
 type Ctx = {params : Promise<{pageId: string}>};
 
@@ -35,17 +37,40 @@ export async function PUT(req: Request, {params}: Ctx){
     if(!page || !member) return Response.json({error:"Não encontrado"}, {status: 404});
     if(member.role === "GUEST") return Response.json({error: "Acesso negado"}, {status: 403});
 
-    const text = await req.text();
-    if (!text) return Response.json({error: "Body vazio"}, {status:422});
+    const parsed = saveContentSchema.safeParse(await req.json().catch(() => null));
+    if(!parsed.success) return Response.json({error:"Dados inválidos"}, {status:422});
+    const {version, editorId, copyOnConflict} = parsed.data;
+    const content = parsed.data.content as Prisma.InputJsonObject;
 
-    const {content} = JSON.parse(text);
-    const existing = await prisma.block.findFirst({where:{pageId, type: "TEXT"}});
+    const result = await prisma.$transaction(async (tx) => {
+        // Um salvamento por vez em cada página, para a comparação abaixo valer até a gravação.
+        await tx.$queryRaw`SELECT id FROM pages WHERE id = ${pageId} FOR UPDATE`;
+        const existing = await tx.block.findFirst({where:{pageId, type:"TEXT"}, orderBy:{order:"asc"}});
 
-    if(existing){
-        await prisma.block.update({where:{id:existing.id}, data:{content}})
-    } else{
-        await prisma.block.create({data:{pageId, type:"TEXT", order: 0, content}});
-    }
+        if(!existing){
+            await tx.block.create({data:{pageId, type:"TEXT", order: 0, content, editorId}});
+            return {ok: true};
+        }
+        if(existing.editorId === editorId || existing.updatedAt.toISOString() === version){
+            await tx.block.update({where:{id:existing.id}, data:{content, editorId}});
+            return {ok: true};
+        }
+        if(!copyOnConflict) return null;
 
-    return Response.json({ok: true});
+        const copy = await tx.page.create({
+            data:{
+                title: `${page.title} (cópia de ${session.user?.name ?? "edição"})`,
+                icon: page.icon,
+                workspaceId: page.workspaceId,
+                parentId: page.parentId,
+                createdById: member.userId,
+                updatedById: member.userId,
+                blocks:{create:{type:"TEXT", order: 0, content}},
+            },
+        });
+        return {ok: true, copy};
+    });
+
+    if(!result) return Response.json({error:"A página foi alterada em outro lugar"}, {status:409});
+    return Response.json(result);
 }

@@ -57,6 +57,8 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
         canEdit={canEdit}
         role={member.role}
         initialContent={(page.blocks[0]?.content as object) ?? null}
+        contentVersion={page.blocks[0]?.updatedAt.toISOString() ?? null}
+        editorId={renderId}
         database={page.database as DatabaseData | null}
         currentUserId={session.user.id}
         workspaceId={page.workspaceId}

@@ -269,6 +269,9 @@ model Block {
     order   Int       @default(0)
     content Json      @default("{}")
 
+    /// Editor aberto que fez o último salvamento, para detectar edição simultânea.
+    editorId String? @map("editor_id")
+
     pageId String @map("page_id")
     page   Page   @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
