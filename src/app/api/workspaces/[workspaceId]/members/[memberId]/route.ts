@@ -1,0 +1,45 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+type Ctx = { params: Promise<{ workspaceId: string; memberId: string }> };
+
+async function getRequester(workspaceId: string, userId: string) {
+    return prisma.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId } },
+    });
+}
+
+export async function PATCH(req: Request, { params }: Ctx) {
+    const session = await auth();
+    if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
+
+    const { workspaceId, memberId } = await params;
+    const requester = await getRequester(workspaceId, session.user.id);
+    if (!requester || (requester.role !== "OWNER" && requester.role !== "ADMIN"))
+        return Response.json({ error: "Sem permissão" }, { status: 403 });
+
+    const { role } = await req.json();
+    if (!role) return Response.json({ error: "Papel obrigatório" }, { status: 422 });
+
+    const target = await prisma.workspaceMember.findUnique({ where: { id: memberId } });
+    if (!target || target.role === "OWNER") return Response.json({ error: "Não é possível alterar o proprietário" }, { status: 400 });
+
+    const updated = await prisma.workspaceMember.update({ where: { id: memberId }, data: { role } });
+    return Response.json(updated);
+}
+
+export async function DELETE(_req: Request, { params }: Ctx) {
+    const session = await auth();
+    if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
+
+    const { workspaceId, memberId } = await params;
+    const requester = await getRequester(workspaceId, session.user.id);
+    if (!requester || (requester.role !== "OWNER" && requester.role !== "ADMIN"))
+        return Response.json({ error: "Sem permissão" }, { status: 403 });
+
+    const target = await prisma.workspaceMember.findUnique({ where: { id: memberId } });
+    if (!target || target.role === "OWNER") return Response.json({ error: "Não é possível remover o proprietário" }, { status: 400 });
+
+    await prisma.workspaceMember.delete({ where: { id: memberId } });
+    return Response.json({ ok: true });
+}
