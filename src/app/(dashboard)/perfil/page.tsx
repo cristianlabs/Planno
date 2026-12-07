@@ -22,7 +22,8 @@ export default async function PerfilPage() {
   });
 
   const pageCount = await prisma.page.count({
-    where: { createdById: session.user.id, deleted: false },
+    // Só de workspaces em que a pessoa ainda está.
+    where: { createdById: session.user.id, deleted: false, workspace: { members: { some: { userId: session.user.id } } } },
   });
 
   return (

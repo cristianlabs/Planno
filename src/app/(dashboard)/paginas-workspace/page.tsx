@@ -30,7 +30,11 @@ export default async function PaginasWorkspacePage() {
 
   // "Unitárias" = pages created by this user across all workspaces, no parent
   const myPages = await prisma.page.findMany({
-    where: { createdById: session.user.id, deleted: false, archived: false, parentId: null },
+    // Só de workspaces em que a pessoa ainda está: de quem saiu, nem o título aparece.
+    where: {
+      createdById: session.user.id, deleted: false, archived: false, parentId: null,
+      workspace: { members: { some: { userId: session.user.id } } },
+    },
     orderBy: { updatedAt: "desc" },
     include: {
       favorites,
