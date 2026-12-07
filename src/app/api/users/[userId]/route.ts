@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { allowAttempt, clearAttempts } from "@/lib/login-attempts";
+import { allowAttempt, clearAttempts, clientAddress } from "@/lib/login-attempts";
 import { prisma } from "@/lib/prisma";
 import { passwordSchema } from "@/lib/validations/auth";
 import bcrypt from "bcrypt";
@@ -28,12 +28,15 @@ export async function PATCH(req: Request, { params }: Ctx) {
         if (!newPassword.success) return Response.json({ error: newPassword.error.issues[0].message }, { status: 422 });
         const user = await prisma.user.findUnique({ where: { id: userId } });
         if (!user) return Response.json({ error: "Usuário não encontrado" }, { status: 404 });
-        if (!(await allowAttempt(user.email)))
+        const address = clientAddress(req.headers);
+        if (!(await allowAttempt(user.email, address)))
             return Response.json({ error: "Muitas tentativas. Aguarde 15 minutos e tente de novo." }, { status: 429 });
         const valid = await bcrypt.compare(body.currentPassword, user.password);
         if (!valid) return Response.json({ error: "Senha atual incorreta" }, { status: 422 });
-        await clearAttempts(user.email);
+        await clearAttempts(user.email, address);
         data.password = await bcrypt.hash(newPassword.data, 12);
+        // Encerra todas as sessões abertas, inclusive esta: a pessoa entra de novo com a senha nova.
+        data.sessionVersion = { increment: 1 };
     }
 
     const user = await prisma.user.update({

@@ -42,6 +42,8 @@ model User {
     password  String
     avatar    String?
     bio       String?
+    /// Muda quando a senha muda: sessões abertas antes disso deixam de valer.
+    sessionVersion Int @default(0) @map("session_version")
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -71,9 +73,10 @@ model PasswordReset {
     @@map("password_resets")
 }
 
-/// Tentativas de senha recentes por e-mail, para limitar quem tenta adivinhar.
+/// Tentativas de senha recentes, por conta e lugar ("email|endereço") e só por lugar ("endereco|..."),
+/// para limitar quem tenta adivinhar.
 model LoginAttempt {
-    email     String   @id
+    key       String   @id
     count     Int
     expiresAt DateTime @map("expires_at")
 

@@ -1,24 +1,45 @@
 import { prisma } from "@/lib/prisma";
 
-const MAX_ATTEMPTS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
+/** Erros de senha seguidos de um mesmo lugar para uma mesma conta. */
+const MAX_PER_ACCOUNT = 10;
+/** Erros de um mesmo lugar somando todas as contas, para quem testa muitos e-mails. */
+const MAX_PER_ADDRESS = 50;
+
+/**
+ * Endereço de quem fez o pedido. Na Vercel e atrás do Caddy, o primeiro item do
+ * x-forwarded-for é preenchido pelo próprio servidor, e não por quem acessa.
+ */
+export function clientAddress(headers: Headers) {
+    return headers.get("x-forwarded-for")?.split(",")[0].trim() || headers.get("x-real-ip") || "desconhecido";
+}
+
+const accountKey = (email: string, address: string) => `${email}|${address}`;
+const addressKey = (address: string) => `endereco|${address}`;
 
 /**
  * Conta uma tentativa de senha e devolve se ela pode continuar. Chame antes de conferir a senha,
  * para pedidos simultâneos não passarem do limite. Vale também para e-mails sem conta, para o
- * bloqueio não revelar quem tem cadastro.
+ * bloqueio não revelar quem tem cadastro. O limite é por conta e por lugar: errar a senha de
+ * alguém de propósito não impede essa pessoa de entrar de onde ela está.
  */
-export async function allowAttempt(email: string) {
+export async function allowAttempt(email: string, address: string) {
     const now = Date.now();
-    await prisma.loginAttempt.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
-    const { count } = await prisma.loginAttempt.upsert({
-        where: { email },
-        create: { email, count: 1, expiresAt: new Date(now + WINDOW_MS) },
-        update: { count: { increment: 1 } },
-    });
-    return count <= MAX_ATTEMPTS;
+    const count = (key: string) =>
+        prisma.loginAttempt.upsert({
+            where: { key },
+            create: { key, count: 1, expiresAt: new Date(now + WINDOW_MS) },
+            update: { count: { increment: 1 } },
+        });
+    const [, account, all] = await prisma.$transaction([
+        prisma.loginAttempt.deleteMany({ where: { expiresAt: { lt: new Date(now) } } }),
+        count(accountKey(email, address)),
+        count(addressKey(address)),
+    ]);
+    return account.count <= MAX_PER_ACCOUNT && all.count <= MAX_PER_ADDRESS;
 }
 
-export async function clearAttempts(email: string) {
-    await prisma.loginAttempt.deleteMany({ where: { email } });
+/** Depois de acertar a senha. O limite geral do lugar continua, para não ser zerado com uma conta própria. */
+export async function clearAttempts(email: string, address: string) {
+    await prisma.loginAttempt.deleteMany({ where: { key: accountKey(email, address) } });
 }

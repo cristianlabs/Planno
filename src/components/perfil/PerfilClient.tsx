@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { User, Mail, FileText, Lock, Building2, Calendar, Check, AlertCircle } from "lucide-react";
 import { clsx } from "clsx";
+import { signOut } from "next-auth/react";
 import { passwordSchema } from "@/lib/validations/auth";
 
 interface UserData {
@@ -86,12 +87,12 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ currentPassword, newPassword }),
         });
-        setPwSaving(false);
         if (res.ok) {
+            // A troca encerra todas as sessões, inclusive esta.
             setPwSaved(true);
-            setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
-            setTimeout(() => setPwSaved(false), 2500);
+            setTimeout(() => signOut({ callbackUrl: "/login?senha=alterada" }), 1200);
         } else {
+            setPwSaving(false);
             const d = await res.json();
             setPwError(d.error ?? "Erro ao alterar senha");
         }
