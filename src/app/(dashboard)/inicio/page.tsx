@@ -30,7 +30,10 @@ export default async function InicioPage() {
     }),
   ]);
 
-  const hour = new Date().getHours();
+  // A hora do Brasil: o servidor da Vercel roda em UTC, três horas à frente.
+  const hour = Number(
+    new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hourCycle: "h23", timeZone: "America/Sao_Paulo" }).format(new Date())
+  );
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
   const firstName = session.user.name?.split(" ")[0] ?? "você";
 

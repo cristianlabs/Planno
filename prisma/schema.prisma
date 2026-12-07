@@ -70,6 +70,7 @@ model PasswordReset {
     expiresAt DateTime @map("expires_at")
     createdAt DateTime @default(now()) @map("created_at")
 
+    @@index([userId])
     @@map("password_resets")
 }
 
@@ -134,6 +135,7 @@ model WorkspaceMember {
     joinedAt DateTime @default(now()) @map("joined_at")
 
     @@unique([workspaceId, userId])
+    @@index([userId])
     @@map("workspace_members")
 }
 
@@ -204,6 +206,9 @@ model Page {
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 
+    @@index([workspaceId, parentId])
+    @@index([parentId])
+    @@index([createdById])
     @@map("pages")
 }
 
@@ -214,6 +219,7 @@ model Favorite {
     page   Page   @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
     @@id([userId, pageId])
+    @@index([pageId])
     @@map("favorites")
 }
 
@@ -230,6 +236,8 @@ model Comment {
     createdAt DateTime         @default(now()) @map("created_at")
     updatedAt DateTime         @updatedAt @map("updated_at")
 
+    @@index([pageId, rowId])
+    @@index([rowId])
     @@map("comments")
 }
 
@@ -241,6 +249,7 @@ model CommentMention {
     user      User    @relation("MentionedIn", fields: [userId], references: [id], onDelete: Cascade)
 
     @@unique([commentId, userId])
+    @@index([userId])
     @@map("comment_mentions")
 }
 
@@ -253,6 +262,7 @@ model Notification {
     data      Json
     createdAt DateTime @default(now()) @map("created_at")
 
+    @@index([userId, createdAt])
     @@map("notifications")
 }
 
@@ -280,6 +290,7 @@ model DatabaseProperty {
     values     DatabaseValue[]
     createdAt  DateTime        @default(now()) @map("created_at")
 
+    @@index([databaseId])
     @@map("database_properties")
 }
 
@@ -294,6 +305,7 @@ model DatabaseRow {
     createdAt  DateTime        @default(now()) @map("created_at")
     updatedAt  DateTime        @updatedAt @map("updated_at")
 
+    @@index([databaseId, order])
     @@map("database_rows")
 }
 
@@ -306,6 +318,7 @@ model DatabaseValue {
     value      Json?
 
     @@unique([rowId, propertyId])
+    @@index([propertyId])
     @@map("database_values")
 }
 
@@ -319,6 +332,7 @@ model DatabaseView {
     order      Int      @default(0)
     createdAt  DateTime @default(now()) @map("created_at")
 
+    @@index([databaseId])
     @@map("database_views")
 }
 
@@ -337,6 +351,7 @@ model Block {
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 
+    @@index([pageId, order])
     @@map("blocks")
 }
 
@@ -357,5 +372,7 @@ model CalendarEvent {
     createdAt   DateTime  @default(now()) @map("created_at")
     updatedAt   DateTime  @updatedAt @map("updated_at")
 
+    @@index([workspaceId, startAt])
+    @@index([pageId])
     @@map("calendar_events")
 }
