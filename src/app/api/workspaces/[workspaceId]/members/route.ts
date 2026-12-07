@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { readBody } from "@/lib/api";
+import { appLink } from "@/lib/app-url";
 import { auth } from "@/lib/auth";
 import { sendMail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
@@ -41,7 +42,7 @@ export async function POST(req: Request, { params }: Ctx) {
         update: data,
         select: { id: true, email: true, role: true },
     });
-    const link = new URL(`/convite/${token}`, process.env.APP_URL || "http://localhost:3000").href;
+    const link = appLink(`/convite/${token}`);
     after(() =>
         sendMail({
             to: email,

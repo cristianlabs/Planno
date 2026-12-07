@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
 import { after } from "next/server";
+import { appLink } from "@/lib/app-url";
 import { sendMail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 import { hashToken, newToken } from "@/lib/token";
@@ -23,7 +24,7 @@ async function sendResetLink(email: string) {
     });
 
     // O endereço vem da configuração, e não do pedido, para ninguém forjar o link.
-    const link = new URL(`/redefinir-senha?token=${token}`, process.env.APP_URL || "http://localhost:3000");
+    const link = appLink(`/redefinir-senha?token=${token}`);
     await sendMail({
         to: email,
         subject: "Redefinir sua senha",

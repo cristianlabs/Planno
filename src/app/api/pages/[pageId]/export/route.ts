@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/app-url";
 import { auth } from "@/lib/auth";
 import { toMarkdown, type EditorNode } from "@/lib/markdown";
 import { prisma } from "@/lib/prisma";
@@ -20,6 +21,6 @@ export async function GET(req: Request, { params }: Ctx) {
 
     const markdown = toMarkdown(page.title, page.blocks[0]?.content as EditorNode | null)
         // Fora do sistema, um endereço relativo não abriria.
-        .replaceAll("](/api/attachments/", `](${process.env.APP_URL || new URL(req.url).origin}/api/attachments/`);
+        .replaceAll("](/api/attachments/", `](${appUrl()}/api/attachments/`);
     return new Response(markdown, { headers: { "Content-Type": "text/markdown; charset=utf-8" } });
 }
