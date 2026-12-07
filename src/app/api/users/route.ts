@@ -9,6 +9,9 @@ const EMAIL_TAKEN = () => Response.json({ error: "Email já cadastrado" }, { sta
 const INVITE_GONE = () =>
     Response.json({ error: "Este convite expirou ou foi cancelado. Peça um novo." }, { status: 400 });
 
+const INVITE_ONLY = () =>
+    Response.json({ error: "O cadastro no Planno é só por convite. Peça um a alguém do seu workspace." }, { status: 403 });
+
 /** Lançado dentro da transação para desfazer a conta já criada. */
 class InviteGone extends Error {}
 
@@ -17,12 +20,15 @@ export async function POST(req: Request){
     if (body.error) return body.error;
     const {name, email, password, invite: token} = body.data;
 
-    if (await prisma.user.findUnique({where: {email}, select: {id: true}})) return EMAIL_TAKEN();
-
-    // O convite só vale para o e-mail que o recebeu.
+    // Cadastro só por convite, e o convite só vale para o e-mail que o recebeu. A única exceção é a
+    // primeira conta de um banco vazio, para dar para começar uma instalação nova.
     const inviteFilter = {tokenHash: hashToken(token ?? ""), email, expiresAt: {gt: new Date()}};
     const invite = token ? await prisma.invite.findFirst({where: inviteFilter}) : null;
     if (token && !invite) return INVITE_GONE();
+    if (!invite && (await prisma.user.count({take: 1})) > 0) return INVITE_ONLY();
+
+    // Só depois do convite: sem ele, esta resposta revelaria quais e-mails têm conta.
+    if (await prisma.user.findUnique({where: {email}, select: {id: true}})) return EMAIL_TAKEN();
 
     const hashed = await bcrypt.hash(password, 12);
 

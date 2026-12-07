@@ -1,7 +1,8 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { FileText, Star, Clock } from "lucide-react";
+import { FileText, Star, Clock, Mail } from "lucide-react";
+import { InviteAnswer } from "@/components/invites/InviteAnswer";
 
 export const metadata = { title: "Início — Litto Planno" };
 
@@ -15,7 +16,7 @@ export default async function InicioPage() {
   });
   const workspaceIds = memberships.map((m) => m.workspaceId);
 
-  const [recentPages, favoritePages] = await Promise.all([
+  const [recentPages, favoritePages, invites] = await Promise.all([
     prisma.page.findMany({
       where: { workspaceId: { in: workspaceIds }, deleted: false, archived: false },
       orderBy: { updatedAt: "desc" },
@@ -28,6 +29,13 @@ export default async function InicioPage() {
       take: 6,
       select: { id: true, title: true, icon: true, updatedAt: true, workspace: { select: { name: true } } },
     }),
+    // Convites para o e-mail desta conta, esperando resposta.
+    session.user.email
+      ? prisma.invite.findMany({
+          where: { email: session.user.email.toLowerCase(), expiresAt: { gt: new Date() } },
+          select: { id: true, workspace: { select: { name: true } } },
+        })
+      : [],
   ]);
 
   // A hora do Brasil: o servidor da Vercel roda em UTC, três horas à frente.
@@ -42,6 +50,28 @@ export default async function InicioPage() {
       <h1 className="mb-8 text-3xl font-bold text-neutral-900 dark:text-neutral-100">
         {greeting}, {firstName} 👋
       </h1>
+
+      {invites.length > 0 && (
+        <section className="mb-10">
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-neutral-500 uppercase tracking-wide">
+            <Mail className="h-4 w-4" />
+            Convites
+          </div>
+          <div className="flex flex-col gap-2">
+            {invites.map((invite) => (
+              <div
+                key={invite.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm dark:border-blue-900 dark:bg-blue-950"
+              >
+                <span>
+                  Você foi convidado para o workspace <strong>{invite.workspace.name}</strong>.
+                </span>
+                <InviteAnswer inviteId={invite.id} compact />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {favoritePages.length > 0 && (
         <section className="mb-10">

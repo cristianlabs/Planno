@@ -10,8 +10,10 @@ import { loginSchema, type LoginSchema } from "@/lib/validations/auth";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
-export function LoginForm() {
+export function LoginForm({ back }: { back?: string }) {
     const router = useRouter();
+    // Volta para onde a pessoa estava, como a página de um convite. Só caminhos deste site.
+    const next = back?.startsWith("/") && !back.startsWith("//") && !back.startsWith("/\\") ? back : "/inicio";
     const [serverError, setServerError] = useState("");
 
     const {
@@ -37,7 +39,7 @@ export function LoginForm() {
             return;
         }
 
-        router.push("/inicio");
+        router.push(next);
         router.refresh();
     }
 
@@ -72,10 +74,7 @@ export function LoginForm() {
             </Button>
 
             <p className="text-center text-sm text-neutral-500">
-                Não tem conta?{" "}
-                <Link href="/cadastro" className="font-medium text-blue-600 hover:underline">
-                    Criar conta
-                </Link>
+                Não tem conta? Peça um convite a alguém do seu workspace.
             </p>
         </form>
     );

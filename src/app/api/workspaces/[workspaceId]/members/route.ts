@@ -27,47 +27,27 @@ export async function POST(req: Request, { params }: Ctx) {
     if (body.error) return body.error;
     const { email, role } = body.data;
 
-    const targetUser = await prisma.user.findUnique({
-        where: { email },
-        select: { id: true, name: true, email: true, avatar: true },
-    });
-
-    if (!targetUser) {
-        const token = newToken();
-        const data = { role: role, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + INVITE_VALID_FOR_MS) };
-        const invite = await prisma.invite.upsert({
-            where: { workspaceId_email: { workspaceId, email } },
-            create: { workspaceId, email, ...data },
-            update: data,
-            select: { id: true, email: true, role: true },
-        });
-        const link = new URL(`/cadastro?convite=${token}`, process.env.APP_URL || "http://localhost:3000").href;
-        after(() =>
-            sendMail({
-                to: email,
-                subject: `Convite para ${requester.workspace.name} no Litto Planno`,
-                text: `Olá!\n\n${session.user?.name ?? "Alguém"} convidou você para o workspace "${requester.workspace.name}" no Litto Planno. Para entrar, crie sua conta pelo link abaixo. Ele vale por 7 dias.\n\n${link}`,
-            }).catch((e) => console.error("Falha ao enviar o convite:", e))
-        );
-        return Response.json({ invite, link }, { status: 201 });
-    }
-
-    const existing = await prisma.workspaceMember.findUnique({
-        where: { workspaceId_userId: { workspaceId, userId: targetUser.id } },
-    });
+    // Já é membro: quem convida vê a lista de membros, então dizer isso não revela nada novo.
+    const existing = await prisma.workspaceMember.findFirst({ where: { workspaceId, user: { email } }, select: { id: true } });
     if (existing) return Response.json({ error: "Usuário já é membro" }, { status: 409 });
 
-    const member = await prisma.workspaceMember.create({
-        data: { workspaceId, userId: targetUser.id, role: role },
-        include: { user: { select: { id: true, name: true, email: true, avatar: true } } },
+    // Com ou sem conta, a pessoa recebe um convite e decide se entra. A resposta é igual nos dois casos,
+    // para quem convida não descobrir quais e-mails têm conta no Planno.
+    const token = newToken();
+    const data = { role, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + INVITE_VALID_FOR_MS) };
+    const invite = await prisma.invite.upsert({
+        where: { workspaceId_email: { workspaceId, email } },
+        create: { workspaceId, email, ...data },
+        update: data,
+        select: { id: true, email: true, role: true },
     });
-
-    await prisma.invite.deleteMany({ where: { workspaceId, email } });
-
-    return Response.json({
-        id: member.id,
-        role: member.role,
-        joinedAt: member.joinedAt.toISOString(),
-        user: member.user,
-    }, { status: 201 });
+    const link = new URL(`/convite/${token}`, process.env.APP_URL || "http://localhost:3000").href;
+    after(() =>
+        sendMail({
+            to: email,
+            subject: `Convite para ${requester.workspace.name} no Litto Planno`,
+            text: `Olá!\n\n${session.user?.name ?? "Alguém"} convidou você para o workspace "${requester.workspace.name}" no Litto Planno. Abra o link abaixo para aceitar. Ele vale por 7 dias.\n\n${link}`,
+        }).catch((e) => console.error("Falha ao enviar o convite:", e))
+    );
+    return Response.json({ invite, link }, { status: 201 });
 }

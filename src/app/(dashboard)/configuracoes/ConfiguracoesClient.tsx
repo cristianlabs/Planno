@@ -92,14 +92,10 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
     });
     setInviting(false);
     if (res.ok) {
+      // Todo convite espera a resposta da pessoa, tenha ela conta ou não.
       const data = await res.json();
-      if (data.invite) {
-        setInvites((prev) => [...prev.filter((i) => i.id !== data.invite.id), data.invite]);
-        setInviteLink(data.link);
-      } else {
-        setMembers((prev) => [...prev, data]);
-        setInvites((prev) => prev.filter((i) => i.email !== data.user.email));
-      }
+      setInvites((prev) => [...prev.filter((i) => i.id !== data.invite.id), data.invite]);
+      setInviteLink(data.link);
       setInviteEmail("");
     } else {
       const err = await res.json();
@@ -267,7 +263,7 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
                 {inviteError && <p role="alert" className="mt-2 text-sm text-red-500">{inviteError}</p>}
                 {inviteLink && (
                   <div role="status" className="mt-3 text-sm text-neutral-600 dark:text-neutral-300">
-                    <p>Essa pessoa ainda não tem conta, então enviamos um convite. Se o e-mail não chegar, mande este link, que vale por 7 dias:</p>
+                    <p>Enviamos o convite por e-mail. A pessoa entra no workspace quando aceitar. Se o e-mail não chegar, mande este link, que vale por 7 dias:</p>
                     <input
                       readOnly
                       value={inviteLink}

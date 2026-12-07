@@ -2,8 +2,8 @@ import { LoginForm } from "@/components/auth/LoginForm";
 
 export const metadata = { title: "Entrar — Litto Planno" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ senha?: string }> }) {
-    const { senha } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ senha?: string; voltar?: string | string[] }> }) {
+    const { senha, voltar } = await searchParams;
     return (
         <>
             <h2 className="mb-6 text-xl font-semibold text-neutral-900 dark:text-neutral-100">
@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                     Senha alterada. Entre de novo com a senha nova.
                 </p>
             )}
-            <LoginForm />
+            <LoginForm back={typeof voltar === "string" ? voltar : undefined} />
         </>
     );
 }
