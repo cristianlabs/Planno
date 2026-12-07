@@ -2,7 +2,9 @@ import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { applyOptionChange } from "@/lib/options";
 import { updatePropertySchema } from "@/lib/validations/database";
+import type { PropertyConfig } from "@/types/database";
 
 type Ctx = { params: Promise<{ dbId: string; propId: string }> };
 
@@ -35,9 +37,19 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const data: Prisma.DatabasePropertyUpdateInput = {};
     if (body.name !== undefined) data.name = body.name;
     if (body.type !== undefined) data.type = body.type;
-    if (body.config !== undefined) data.config = body.config ?? Prisma.DbNull;
 
-    const property = await prisma.databaseProperty.update({ where: { id: propId }, data });
+    const property = await prisma.$transaction(async (tx) => {
+        if (!body.option) return tx.databaseProperty.update({ where: { id: propId }, data });
+        // Trava o campo até o fim: outra mudança de opção espera esta terminar e parte da lista já salva.
+        await tx.$queryRaw`SELECT id FROM database_properties WHERE id = ${propId} FOR UPDATE`;
+        const locked = await tx.databaseProperty.findUniqueOrThrow({ where: { id: propId } });
+        const config = (locked.config ?? {}) as PropertyConfig;
+        const options = applyOptionChange(config.options ?? [], body.option);
+        return tx.databaseProperty.update({
+            where: { id: propId },
+            data: { ...data, config: { ...config, options } as unknown as Prisma.InputJsonObject },
+        });
+    });
     return Response.json(property);
 }
 

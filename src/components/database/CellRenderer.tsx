@@ -178,6 +178,24 @@ function DateCell({ value, canEdit, onChange }: { value: string; canEdit: boolea
     );
 }
 
+/** Cria a opção no servidor e passa para a tela a lista salva, que pode ter opções novas de outras pessoas. */
+async function saveOption(
+    dbId: string,
+    property: DbProperty,
+    option: SelectOption,
+    onUpdateConfig?: (propertyId: string, config: PropertyConfig) => void
+) {
+    const res = await fetch(`/api/databases/${dbId}/properties/${property.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ option: { action: "add", option } }),
+    }).catch(() => null);
+    if (!res?.ok) return false;
+    const saved: DbProperty = await res.json();
+    onUpdateConfig?.(property.id, saved.config ?? {});
+    return true;
+}
+
 function SelectCell({
     dbId, property, value, canEdit, onChange, onUpdateConfig,
 }: {
@@ -196,15 +214,7 @@ function SelectCell({
     async function addOption(name: string) {
         const colors = ["blue", "green", "red", "yellow", "purple", "pink", "orange", "gray"];
         const opt: SelectOption = { id: crypto.randomUUID(), name, color: colors[options.length % colors.length] };
-        const newOptions = [...options, opt];
-        const newConfig = { ...property.config, options: newOptions };
-
-        await fetch(`/api/databases/${dbId}/properties/${property.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ config: newConfig }),
-        });
-        onUpdateConfig?.(property.id, newConfig);
+        if (!(await saveOption(dbId, property, opt, onUpdateConfig))) return;
         onChange(opt.id);
         setOpen(false);
     }
@@ -314,14 +324,7 @@ function MultiSelectCell({
     async function addOption(name: string) {
         const colors = ["blue", "green", "red", "yellow", "purple", "pink", "orange", "gray"];
         const opt: SelectOption = { id: crypto.randomUUID(), name, color: colors[options.length % colors.length] };
-        const newOptions = [...options, opt];
-        const newConfig = { ...property.config, options: newOptions };
-        await fetch(`/api/databases/${dbId}/properties/${property.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ config: newConfig }),
-        });
-        onUpdateConfig?.(property.id, newConfig);
+        if (!(await saveOption(dbId, property, opt, onUpdateConfig))) return;
         toggle(opt.id);
     }
 

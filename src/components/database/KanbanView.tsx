@@ -187,9 +187,10 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
                         menu={canEdit && column.id !== NO_STATUS && (
                             <ColumnMenu
                                 column={column}
-                                columns={options}
+                                isFirst={options[0]?.id === column.id}
+                                isLast={options[options.length - 1]?.id === column.id}
                                 cardCount={fullBoard[column.id].length}
-                                onChange={(next) => db.setOptions(status, next)}
+                                onChange={(change) => db.changeOption(status.id, change)}
                             />
                         )}
                     >

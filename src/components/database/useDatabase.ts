@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DatabaseData, DbProperty, DbRow, DbView, Person, PropertyConfig, PropertyType, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
+import { applyOptionChange } from "@/lib/options";
+import type { OptionChange } from "@/lib/validations/database";
 
 function withValue(row: DbRow, propertyId: string, value: unknown): DbRow {
     return { ...row, values: [...row.values.filter((v) => v.propertyId !== propertyId), { propertyId, value }] };
@@ -16,13 +18,41 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const [rows, setRows] = useState<DbRow[]>(initial.rows);
     const [views, setViews] = useState<DbView[]>(initial.views);
     const [failed, setFailed] = useState(false);
+    const saving = useRef(0);
+    const edits = useRef(0);
+
+    // Ao voltar para a aba, busca o quadro de novo, com o que outras pessoas mudaram enquanto isso.
+    // Não fica consultando o servidor: só quando a pessoa volta, e no máximo a cada 10 segundos.
+    useEffect(() => {
+        let last = Date.now();
+        async function reload() {
+            if (document.visibilityState !== "visible" || saving.current > 0 || Date.now() - last < 10_000) return;
+            last = Date.now();
+            const before = edits.current;
+            const res = await fetch(`/api/databases/${initial.id}`).catch(() => null);
+            // Uma edição começou enquanto buscava: a resposta já pode estar velha.
+            if (!res?.ok || edits.current !== before) return;
+            const fresh: DatabaseData = await res.json();
+            setProperties(fresh.properties);
+            setRows(fresh.rows);
+            setViews(fresh.views);
+        }
+        window.addEventListener("focus", reload);
+        document.addEventListener("visibilitychange", reload);
+        return () => {
+            window.removeEventListener("focus", reload);
+            document.removeEventListener("visibilitychange", reload);
+        };
+    }, [initial.id]);
 
     async function send<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+        saving.current++;
+        edits.current++;
         const res = await fetch(`/api/databases/${initial.id}${path}`, {
             method,
             headers: { "Content-Type": "application/json" },
             body: body === undefined ? undefined : JSON.stringify(body),
-        }).catch(() => null);
+        }).catch(() => null).finally(() => saving.current--);
         if (!res?.ok) {
             setFailed(true);
             return null;
@@ -34,10 +64,14 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         setProperties((prev) => prev.map((p) => (p.id === id ? { ...p, ...data } : p)));
     }
 
-    function setOptions(property: DbProperty, options: SelectOption[]) {
-        const config = { ...property.config, options };
-        updateProperty(property.id, { config });
-        return send("PATCH", `/properties/${property.id}`, { config });
+    /** Mostra a mudança na hora e depois fica com a lista do servidor, que inclui o que outros mudaram. */
+    async function changeOption(propertyId: string, option: OptionChange) {
+        setProperties((prev) => prev.map((p) => p.id !== propertyId ? p : {
+            ...p, config: { ...p.config, options: applyOptionChange(p.config?.options ?? [], option) },
+        }));
+        const saved = await send<DbProperty>("PATCH", `/properties/${propertyId}`, { option });
+        if (saved) updateProperty(propertyId, { config: saved.config });
+        return saved;
     }
 
     return {
@@ -87,7 +121,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             setRows((prev) => prev.map((r) => ({ ...r, values: r.values.filter((v) => v.propertyId !== id) })));
         },
 
-        setOptions,
+        changeOption,
 
         addOption(property: DbProperty, name: string) {
             const options = property.config?.options ?? [];
@@ -96,7 +130,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
                 name,
                 color: SELECT_COLORS[options.length % SELECT_COLORS.length],
             };
-            return setOptions(property, [...options, option]);
+            return changeOption(property.id, { action: "add", option });
         },
 
         async addBoard() {

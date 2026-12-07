@@ -11,7 +11,25 @@ const optionSchema = z.object({
     done: z.boolean().optional(),
 });
 
-export const propertyConfigSchema = z.object({ options: z.array(optionSchema).max(200).optional() }).nullable();
+/**
+ * Uma mudança nas opções de um campo de seleção (as colunas do quadro). O servidor aplica sobre a
+ * lista atual do banco, então duas pessoas editando ao mesmo tempo não apagam a mudança uma da outra.
+ */
+export const optionChangeSchema = z.discriminatedUnion("action", [
+    z.object({ action: z.literal("add"), option: optionSchema }),
+    z.object({
+        action: z.literal("update"),
+        id: z.string().min(1),
+        name: optionSchema.shape.name.optional(),
+        color: optionSchema.shape.color.optional(),
+        done: z.boolean().optional(),
+        /** Quantas posições a opção anda: -1 para a esquerda, 1 para a direita. */
+        step: z.number().int().min(-200).max(200).optional(),
+    }),
+    z.object({ action: z.literal("remove"), id: z.string().min(1) }),
+], { error: "Alteração de opção inválida" });
+
+export type OptionChange = z.infer<typeof optionChangeSchema>;
 
 /** Cada tabela tem um só título, criado junto com ela. */
 export const createPropertySchema = z.object({
@@ -22,7 +40,7 @@ export const createPropertySchema = z.object({
 export const updatePropertySchema = z.object({
     name: propertyName.optional(),
     type: propertyType.optional(),
-    config: propertyConfigSchema.optional(),
+    option: optionChangeSchema.optional(),
 });
 
 export const setValueSchema = z.object({
