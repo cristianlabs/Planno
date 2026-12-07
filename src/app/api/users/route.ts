@@ -1,17 +1,13 @@
+import { readBody } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { hashToken } from "@/lib/token";
 import { cadastroSchema } from "@/lib/validations/auth";
 import bcrypt from "bcrypt";
 
 export async function POST(req: Request){
-    const body = await req.json();
-    const result = cadastroSchema.safeParse(body);
-
-    if(!result.success){
-        return Response.json({errors: result.error.flatten().fieldErrors}, {status: 422});
-    }
-
-    const {name, email, password, invite: token} = result.data;
+    const body = await readBody(req, cadastroSchema);
+    if (body.error) return body.error;
+    const {name, email, password, invite: token} = body.data;
 
     const existing = await prisma.user.findUnique({where: {email}});
     if(existing){

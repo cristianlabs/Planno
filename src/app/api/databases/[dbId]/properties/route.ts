@@ -1,5 +1,7 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { createPropertySchema } from "@/lib/validations/database";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
@@ -19,7 +21,9 @@ export async function POST(req: Request, { params }: Ctx) {
     if (!db || !db.page.workspace.members[0]) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (db.page.workspace.members[0].role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const { name = "Propriedade", type = "TEXT" } = await req.json().catch(() => ({}));
+    const body = await readBody(req, createPropertySchema);
+    if (body.error) return body.error;
+    const { name, type } = body.data;
     const lastOrder = db.properties[0]?.order ?? -1;
 
     const property = await prisma.databaseProperty.create({

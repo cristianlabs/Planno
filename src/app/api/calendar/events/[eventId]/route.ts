@@ -1,5 +1,7 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { updateEventSchema } from "@/lib/validations/calendar";
 
 export async function PATCH(
     req: Request,
@@ -9,7 +11,6 @@ export async function PATCH(
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
     const { eventId } = await params;
-    const body = await req.json();
 
     const event = await prisma.calendarEvent.findUnique({
         where: { id: eventId },
@@ -21,16 +22,13 @@ export async function PATCH(
     const canEdit = event.createdById === session.user.id || ["OWNER", "ADMIN"].includes(member.role);
     if (!canEdit) return Response.json({ error: "Sem permissão" }, { status: 403 });
 
+    const body = await readBody(req, updateEventSchema);
+    if (body.error) return body.error;
+    const { endAt, ...data } = body.data;
+
     const updated = await prisma.calendarEvent.update({
         where: { id: eventId },
-        data: {
-            ...(body.title !== undefined && { title: body.title }),
-            ...(body.description !== undefined && { description: body.description }),
-            ...(body.startAt !== undefined && { startAt: new Date(body.startAt) }),
-            ...(body.endAt !== undefined && { endAt: body.endAt ? new Date(body.endAt) : null }),
-            ...(body.allDay !== undefined && { allDay: body.allDay }),
-            ...(body.color !== undefined && { color: body.color }),
-        },
+        data: { ...data, ...(endAt !== undefined && { endAt }) },
         include: { createdBy: { select: { id: true, name: true } } },
     });
 

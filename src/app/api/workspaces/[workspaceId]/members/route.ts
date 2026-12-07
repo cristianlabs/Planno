@@ -1,10 +1,10 @@
 import { after } from "next/server";
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { sendMail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 import { hashToken, newToken } from "@/lib/token";
-import { emailSchema } from "@/lib/validations/auth";
-import { assignableRoleSchema } from "@/lib/validations/workspace";
+import { inviteSchema } from "@/lib/validations/workspace";
 
 type Ctx = { params: Promise<{ workspaceId: string }> };
 
@@ -23,12 +23,9 @@ export async function POST(req: Request, { params }: Ctx) {
     if (requester.role !== "OWNER" && requester.role !== "ADMIN")
         return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const { email: requestedEmail, role: requestedRole = "MEMBER" } = await req.json();
-    const parsedEmail = emailSchema.safeParse(requestedEmail);
-    if (!parsedEmail.success) return Response.json({ error: "E-mail inválido" }, { status: 422 });
-    const email = parsedEmail.data;
-    const role = assignableRoleSchema.safeParse(requestedRole);
-    if (!role.success) return Response.json({ error: "Papel inválido" }, { status: 422 });
+    const body = await readBody(req, inviteSchema);
+    if (body.error) return body.error;
+    const { email, role } = body.data;
 
     const targetUser = await prisma.user.findUnique({
         where: { email },
@@ -37,7 +34,7 @@ export async function POST(req: Request, { params }: Ctx) {
 
     if (!targetUser) {
         const token = newToken();
-        const data = { role: role.data, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + INVITE_VALID_FOR_MS) };
+        const data = { role: role, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + INVITE_VALID_FOR_MS) };
         const invite = await prisma.invite.upsert({
             where: { workspaceId_email: { workspaceId, email } },
             create: { workspaceId, email, ...data },
@@ -61,7 +58,7 @@ export async function POST(req: Request, { params }: Ctx) {
     if (existing) return Response.json({ error: "Usuário já é membro" }, { status: 409 });
 
     const member = await prisma.workspaceMember.create({
-        data: { workspaceId, userId: targetUser.id, role: role.data },
+        data: { workspaceId, userId: targetUser.id, role: role },
         include: { user: { select: { id: true, name: true, email: true, avatar: true } } },
     });
 

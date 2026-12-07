@@ -1,5 +1,8 @@
+import { Prisma } from "@prisma/client";
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { setValueSchema } from "@/lib/validations/database";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
@@ -18,7 +21,11 @@ export async function PUT(req: Request, { params }: Ctx) {
     if (!db || !member) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const { rowId, propertyId, value } = await req.json();
+    const body = await readBody(req, setValueSchema);
+    if (body.error) return body.error;
+    const { rowId, propertyId } = body.data;
+    // Célula vazia: o banco guarda nulo, e não o texto "null".
+    const value = body.data.value ?? Prisma.DbNull;
     const key = { rowId_propertyId: { rowId, propertyId } };
 
     const [row, property] = await Promise.all([

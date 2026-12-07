@@ -1,3 +1,4 @@
+import {readBody} from "@/lib/api";
 import {auth} from "@/lib/auth";
 import {prisma} from "@/lib/prisma";
 import {createPageSchema} from "@/lib/validations/page";
@@ -32,13 +33,9 @@ export async function POST(req: Request){
     if(!session?.user?.id){
         return Response.json({error:"Não autorizado"},{status: 401});
     }
-    const body = await req.json();
-    const result = createPageSchema.safeParse(body);
-    if(!result.success){
-        return Response.json({errors: result.error.flatten().fieldErrors},{status: 422});
-    }
-    
-    const {title, icon, workspaceId, parentId} = result.data;
+    const body = await readBody(req, createPageSchema);
+    if(body.error) return body.error;
+    const {title, icon, workspaceId, parentId} = body.data;
     const member = await prisma.workspaceMember.findUnique({
         where:{workspaceId_userId: {workspaceId, userId: session.user.id}},
     });

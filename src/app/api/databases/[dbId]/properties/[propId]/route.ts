@@ -1,5 +1,8 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { updatePropertySchema } from "@/lib/validations/database";
 
 type Ctx = { params: Promise<{ dbId: string; propId: string }> };
 
@@ -23,14 +26,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const current = await prisma.databaseProperty.findUnique({ where: { id: propId, databaseId: dbId } });
     if (!current) return Response.json({ error: "Não encontrado" }, { status: 404 });
 
-    const body = await req.json().catch(() => ({}));
+    const parsed = await readBody(req, updatePropertySchema);
+    if (parsed.error) return parsed.error;
+    const body = parsed.data;
     if (body.type !== undefined && body.type !== current.type && (current.type === "TITLE" || body.type === "TITLE"))
         return Response.json({ error: "Não é possível alterar o tipo do título" }, { status: 400 });
 
-    const data: Record<string, unknown> = {};
+    const data: Prisma.DatabasePropertyUpdateInput = {};
     if (body.name !== undefined) data.name = body.name;
     if (body.type !== undefined) data.type = body.type;
-    if (body.config !== undefined) data.config = body.config;
+    if (body.config !== undefined) data.config = body.config ?? Prisma.DbNull;
 
     const property = await prisma.databaseProperty.update({ where: { id: propId }, data });
     return Response.json(property);

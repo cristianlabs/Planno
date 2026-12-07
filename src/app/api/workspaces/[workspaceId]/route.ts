@@ -1,5 +1,7 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { updateWorkspaceSchema } from "@/lib/validations/workspace";
 
 type Ctx = { params: Promise<{ workspaceId: string }> };
 
@@ -19,11 +21,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (member.role !== "OWNER" && member.role !== "ADMIN")
         return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const { name, icon } = await req.json().catch(() => ({}));
-    const data: Record<string, unknown> = {};
-    if (name?.trim()) data.name = name.trim();
-    if (icon !== undefined) data.icon = icon;
+    const body = await readBody(req, updateWorkspaceSchema);
+    if (body.error) return body.error;
 
-    const workspace = await prisma.workspace.update({ where: { id: workspaceId }, data });
+    const workspace = await prisma.workspace.update({ where: { id: workspaceId }, data: body.data });
     return Response.json(workspace);
 }

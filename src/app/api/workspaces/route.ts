@@ -1,5 +1,7 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { createWorkspaceSchema } from "@/lib/validations/workspace";
 
 export async function GET() {
     const session = await auth();
@@ -33,14 +35,13 @@ export async function POST(req: Request) {
         return Response.json({ error: "Não autorizado" }, { status: 401 });
     }
 
-    const { name, icon } = await req.json();
-    if (!name?.trim()) {
-        return Response.json({ error: "Nome obrigatório" }, { status: 422 });
-    }
+    const body = await readBody(req, createWorkspaceSchema);
+    if (body.error) return body.error;
+    const { name, icon } = body.data;
 
     const workspace = await prisma.workspace.create({
         data: {
-            name: name.trim(),
+            name,
             icon,
             ownerId: session.user.id,
             members: {

@@ -1,6 +1,7 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { assignableRoleSchema } from "@/lib/validations/workspace";
+import { changeRoleSchema } from "@/lib/validations/workspace";
 
 type Ctx = { params: Promise<{ workspaceId: string; memberId: string }> };
 
@@ -19,15 +20,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!requester || (requester.role !== "OWNER" && requester.role !== "ADMIN"))
         return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const { role: requestedRole } = await req.json();
-    const role = assignableRoleSchema.safeParse(requestedRole);
-    if (!role.success) return Response.json({ error: "Papel inválido" }, { status: 422 });
+    const body = await readBody(req, changeRoleSchema);
+    if (body.error) return body.error;
 
     const target = await prisma.workspaceMember.findUnique({ where: { id: memberId, workspaceId } });
     if (!target) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (target.role === "OWNER") return Response.json({ error: "Não é possível alterar o proprietário" }, { status: 400 });
 
-    const updated = await prisma.workspaceMember.update({ where: { id: memberId }, data: { role: role.data } });
+    const updated = await prisma.workspaceMember.update({ where: { id: memberId }, data: { role: body.data.role } });
     return Response.json(updated);
 }
 

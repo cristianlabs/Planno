@@ -1,7 +1,9 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { allowAttempt, clearAttempts, clientAddress } from "@/lib/login-attempts";
 import { prisma } from "@/lib/prisma";
-import { passwordSchema } from "@/lib/validations/auth";
+import { passwordSchema, updateUserSchema } from "@/lib/validations/auth";
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcrypt";
 
 type Ctx = { params: Promise<{ userId: string }> };
@@ -13,13 +15,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const { userId } = await params;
     if (userId !== session.user.id) return Response.json({ error: "Proibido" }, { status: 403 });
 
-    const body = await req.json();
-    const data: Record<string, unknown> = {};
+    const parsed = await readBody(req, updateUserSchema);
+    if (parsed.error) return parsed.error;
+    const body = parsed.data;
+    const data: Prisma.UserUpdateInput = {};
 
-    if (body.name !== undefined) {
-        if (!body.name?.trim()) return Response.json({ error: "Nome inválido" }, { status: 422 });
-        data.name = body.name.trim();
-    }
+    if (body.name !== undefined) data.name = body.name;
     if (body.bio !== undefined) data.bio = body.bio ?? null;
     if (body.avatar !== undefined) data.avatar = body.avatar ?? null;
     if (body.newPassword !== undefined) {

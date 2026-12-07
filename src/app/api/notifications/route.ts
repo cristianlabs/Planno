@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -18,7 +20,9 @@ export async function PATCH(req: Request) {
   const session = await auth();
   if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
-  const { ids } = await req.json().catch(() => ({ ids: [] as string[] }));
+  const body = await readBody(req, z.object({ ids: z.array(z.string()).max(100).optional() }));
+  if (body.error) return body.error;
+  const { ids } = body.data;
 
   if (ids && ids.length > 0) {
     await prisma.notification.updateMany({

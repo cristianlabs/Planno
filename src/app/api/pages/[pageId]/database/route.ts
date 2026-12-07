@@ -1,6 +1,8 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { newStatusProperty } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
+import { createDatabaseSchema } from "@/lib/validations/database";
 
 type Ctx = { params: Promise<{ pageId: string }> };
 
@@ -22,8 +24,9 @@ export async function POST(req: Request, { params }: Ctx) {
 
     if (page.isDatabase) return Response.json({ error: "Já é um banco de dados" }, { status: 400 });
 
-    const { template } = await req.json().catch(() => ({}));
-    const isBoard = template === "board";
+    const body = await readBody(req, createDatabaseSchema);
+    if (body.error) return body.error;
+    const isBoard = body.data.template === "board";
 
     const db = await prisma.$transaction(async (tx) => {
         await tx.page.update({ where: { id: pageId }, data: { isDatabase: true } });

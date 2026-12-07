@@ -1,5 +1,7 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { createEventSchema, eventRangeSchema } from "@/lib/validations/calendar";
 
 export async function GET(req: Request) {
     const session = await auth();
@@ -12,6 +14,8 @@ export async function GET(req: Request) {
     const to = searchParams.get("to");
 
     if (!workspaceId) return Response.json({ error: "workspaceId obrigatório" }, { status: 400 });
+    const range = from && to ? eventRangeSchema.safeParse({ from, to }) : null;
+    if (range && !range.success) return Response.json({ error: "Período inválido" }, { status: 400 });
 
     const member = await prisma.workspaceMember.findUnique({
         where: { workspaceId_userId: { workspaceId, userId: session.user.id } },
@@ -22,7 +26,7 @@ export async function GET(req: Request) {
         where: {
             workspaceId,
             ...(pageId ? { pageId } : {}),
-            ...(from && to ? { startAt: { gte: new Date(from), lte: new Date(to) } } : {}),
+            ...(range?.success ? { startAt: { gte: range.data.from, lte: range.data.to } } : {}),
         },
         include: { createdBy: { select: { id: true, name: true } } },
         orderBy: { startAt: "asc" },
@@ -35,12 +39,9 @@ export async function POST(req: Request) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
-    const body = await req.json();
-    const { workspaceId, pageId, title, description, startAt, endAt, allDay, color } = body;
-
-    if (!workspaceId || !title || !startAt) {
-        return Response.json({ error: "workspaceId, title e startAt são obrigatórios" }, { status: 400 });
-    }
+    const body = await readBody(req, createEventSchema);
+    if (body.error) return body.error;
+    const { workspaceId, pageId, title, description, startAt, endAt, allDay, color } = body.data;
 
     const member = await prisma.workspaceMember.findUnique({
         where: { workspaceId_userId: { workspaceId, userId: session.user.id } },
@@ -56,8 +57,8 @@ export async function POST(req: Request) {
         data: {
             title,
             description: description || null,
-            startAt: new Date(startAt),
-            endAt: endAt ? new Date(endAt) : null,
+            startAt,
+            endAt: endAt ?? null,
             allDay: allDay ?? false,
             color: color ?? "blue",
             workspaceId,

@@ -1,3 +1,4 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { updatePageSchema } from "@/lib/validations/page";
@@ -39,11 +40,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
         return Response.json({ error: "Não encontrado" }, { status: 404 });
     }
 
-    const body = await req.json();
-    const result = updatePageSchema.safeParse(body);
-    if (!result.success) {
-        return Response.json({ Errors: result.error.flatten().fieldErrors }, { status: 422 })
-    }
+    const result = await readBody(req, updatePageSchema);
+    if (result.error) return result.error;
 
     const { favorite, ...data } = result.data;
     const editsPage = Object.keys(data).length > 0;
