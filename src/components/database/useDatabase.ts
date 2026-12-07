@@ -97,14 +97,19 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             return send("DELETE", `/rows/${rowId}`);
         },
 
-        /** `rowIds` é a ordem completa das linhas depois do movimento. */
-        moveRow(rowId: string, propertyId: string, value: string | null, rowIds: string[]) {
+        /**
+         * `rowIds` é a ordem completa das linhas depois do movimento, só para a tela. O servidor recebe
+         * apenas os vizinhos do card na coluna e grava a posição dele, sem regravar os outros.
+         */
+        async moveRow(rowId: string, propertyId: string, value: string | null, rowIds: string[], neighbors: { afterId?: string; beforeId?: string }) {
+            const position = new Map(rowIds.map((id, i) => [id, i]));
             setRows((prev) =>
                 prev
                     .map((r) => (r.id === rowId ? withValue(r, propertyId, value) : r))
-                    .sort((a, b) => rowIds.indexOf(a.id) - rowIds.indexOf(b.id))
+                    .sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0))
             );
-            return send("PATCH", "/rows", { rowId, propertyId, value, rowIds });
+            const saved = await send<{ order?: number }>("PATCH", "/rows", { rowId, propertyId, value, ...neighbors });
+            if (saved?.order !== undefined) setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, order: saved.order! } : r)));
         },
 
         async addProperty(name = "Propriedade", type: PropertyType = "TEXT") {

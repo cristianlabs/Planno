@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "database_rows" ALTER COLUMN "order" SET DEFAULT 0,
+ALTER COLUMN "order" SET DATA TYPE DOUBLE PRECISION;

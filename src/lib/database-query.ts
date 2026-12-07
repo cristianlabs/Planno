@@ -1,0 +1,14 @@
+import type { Prisma } from "@prisma/client";
+
+/**
+ * Só os campos que a tela da tabela e do quadro usa. Com 1.000 cards, os campos que sobravam
+ * (ids repetidos e datas de cada valor) eram quase metade dos dados enviados junto com a página.
+ */
+export const databaseContent = {
+    properties: { orderBy: { order: "asc" }, select: { id: true, name: true, type: true, order: true, config: true } },
+    views: { orderBy: { order: "asc" }, select: { id: true, name: true, type: true, order: true, config: true } },
+    rows: {
+        orderBy: { order: "asc" },
+        select: { id: true, order: true, values: { select: { propertyId: true, value: true } } },
+    },
+} satisfies Prisma.DatabaseSelect;

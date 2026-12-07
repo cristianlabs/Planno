@@ -300,7 +300,7 @@ model DatabaseRow {
     id         String          @id @default(cuid())
     databaseId String          @map("database_id")
     database   Database        @relation(fields: [databaseId], references: [id], onDelete: Cascade)
-    order      Int             @default(0)
+    order      Float           @default(0)
     values     DatabaseValue[]
     comments   Comment[]
     attachments Attachment[]

@@ -20,6 +20,9 @@ interface Notif {
   createdAt: string;
 }
 
+const POLL_EVERY = 60_000;
+const IDLE_AFTER = 5 * 60_000;
+
 export function NotificationBell() {
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [open, setOpen] = useState(false);
@@ -30,10 +33,35 @@ export function NotificationBell() {
     if (res.ok) setNotifs(await res.json());
   }, []);
 
+  // Consulta a cada minuto só enquanto alguém usa a aba. Aba escondida ou parada há 5 minutos não
+  // consulta, para o banco (Neon) poder hibernar. Ao voltar, atualiza na hora.
   useEffect(() => {
+    let lastActivity = Date.now();
+    let lastLoad = Date.now();
+    const refresh = () => { lastLoad = Date.now(); load(); };
+    const idle = () => document.hidden || Date.now() - lastActivity > IDLE_AFTER;
+
+    function onActivity() {
+      const wasIdle = Date.now() - lastActivity > IDLE_AFTER;
+      lastActivity = Date.now();
+      if (wasIdle && Date.now() - lastLoad > POLL_EVERY) refresh();
+    }
+    function onVisible() {
+      if (document.hidden) return;
+      lastActivity = Date.now();
+      if (Date.now() - lastLoad > POLL_EVERY) refresh();
+    }
+
     load();
-    const timer = setInterval(() => { if (!document.hidden) load(); }, 60_000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => { if (!idle()) refresh(); }, POLL_EVERY);
+    const events = ["pointerdown", "pointermove", "keydown", "wheel", "focus"] as const;
+    events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }));
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      events.forEach((e) => window.removeEventListener(e, onActivity));
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [load]);
 
   async function markAllRead() {

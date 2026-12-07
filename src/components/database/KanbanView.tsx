@@ -150,7 +150,11 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
 
             const before = groupRows(rows, status, options);
             if (cards.join() !== before[column].join()) {
-                db.moveRow(rowId, status.id, column === NO_STATUS ? null : column, reorder(db.rows, cards, rowId));
+                const index = cards.indexOf(rowId);
+                db.moveRow(rowId, status.id, column === NO_STATUS ? null : column, reorder(db.rows, cards, rowId), {
+                    afterId: cards[index - 1],
+                    beforeId: cards[index + 1],
+                });
             }
         }
         stopDragging();

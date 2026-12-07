@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { FreshPage } from "@/components/pages/FreshPage";
 import { PageEditor } from "@/components/pages/PageEditor";
 import type { DatabaseData } from "@/types/database";
+import { databaseContent } from "@/lib/database-query";
 
 export default async function PagePage({ params }: { params: Promise<{ pageId: string }> }) {
   const session = await auth();
@@ -15,16 +16,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
     where: { id: pageId },
     include: {
       workspace: { include: { members: { where: { userId: session.user.id } } } },
-      database: {
-        include: {
-          properties: { orderBy: { order: "asc" } },
-          views: { orderBy: { order: "asc" } },
-          rows: {
-            orderBy: { order: "asc" },
-            include: { values: true },
-          },
-        },
-      },
+      database: { select: { id: true, pageId: true, ...databaseContent } },
       favorites: { where: { userId: session.user.id } },
       blocks: { where: { type: "TEXT" }, orderBy: { order: "asc" }, take: 1 },
     },

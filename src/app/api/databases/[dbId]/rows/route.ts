@@ -13,8 +13,53 @@ const moveSchema = z.object({
     rowId: z.string(),
     propertyId: z.string(),
     value: z.string().nullable(),
-    rowIds: z.array(z.string()),
+    /** Card logo acima, na coluna de destino. */
+    afterId: z.string().nullish(),
+    /** Card logo abaixo, na coluna de destino. Usado quando o card vai para o topo. */
+    beforeId: z.string().nullish(),
 });
+
+type Tx = Prisma.TransactionClient;
+
+/**
+ * Posição entre dois cards: o meio do caminho entre eles, sem mexer em nenhum outro.
+ * Devolve null quando os dois já estão colados e não cabe um número entre eles.
+ */
+async function positionFor(tx: Tx, dbId: string, rowId: string, afterId?: string | null, beforeId?: string | null) {
+    const others = { databaseId: dbId, id: { not: rowId } };
+    const find = (id?: string | null) =>
+        id ? tx.databaseRow.findFirst({ where: { ...others, id }, select: { order: true } }) : null;
+    const [after, before] = await Promise.all([find(afterId), find(beforeId)]);
+
+    let low: number | undefined;
+    let high: number | undefined;
+    if (after) {
+        low = after.order;
+        high = (await tx.databaseRow.findFirst({
+            where: { ...others, order: { gt: low } }, orderBy: { order: "asc" }, select: { order: true },
+        }))?.order;
+    } else if (before) {
+        high = before.order;
+        low = (await tx.databaseRow.findFirst({
+            where: { ...others, order: { lt: high } }, orderBy: { order: "desc" }, select: { order: true },
+        }))?.order;
+    } else {
+        return undefined; // Sem vizinhos conhecidos: o card fica onde estava.
+    }
+
+    if (low === undefined) return high! - 1;
+    if (high === undefined) return low + 1;
+    const middle = (low + high) / 2;
+    return middle > low && middle < high ? middle : null;
+}
+
+/** Renumera os cards da tabela (0, 1, 2…), mantendo a ordem. Só acontece quando acaba o espaço entre dois. */
+function renumber(tx: Tx, dbId: string) {
+    return tx.$executeRaw`
+        UPDATE database_rows r SET "order" = n.pos
+        FROM (SELECT id, row_number() OVER (ORDER BY "order", id) - 1 AS pos FROM database_rows WHERE database_id = ${dbId}) n
+        WHERE r.id = n.id`;
+}
 
 async function getDatabase(dbId: string, userId: string) {
     const db = await prisma.database.findUnique({
@@ -22,7 +67,6 @@ async function getDatabase(dbId: string, userId: string) {
         include: {
             page: { include: { workspace: { include: { members: { where: { userId } } } } } },
             properties: { select: { id: true } },
-            rows: { orderBy: { order: "asc" }, select: { id: true, order: true } },
         },
     });
     return { db, member: db?.page.workspace.members[0] ?? null };
@@ -43,10 +87,13 @@ export async function POST(req: Request, { params }: Ctx) {
     if (values.some((v) => !db.properties.some((p) => p.id === v.propertyId)))
         return Response.json({ error: "Campo não encontrado" }, { status: 404 });
 
+    const last = await prisma.databaseRow.findFirst({
+        where: { databaseId: dbId }, orderBy: { order: "desc" }, select: { order: true },
+    });
     const row = await prisma.databaseRow.create({
         data: {
             databaseId: dbId,
-            order: (db.rows.at(-1)?.order ?? -1) + 1,
+            order: (last?.order ?? -1) + 1,
             values: { create: values },
         },
         include: { values: true },
@@ -55,7 +102,7 @@ export async function POST(req: Request, { params }: Ctx) {
     return Response.json(row, { status: 201 });
 }
 
-/** Move um card: grava a coluna e a nova ordem juntas. */
+/** Move um card: grava a coluna e a posição dele juntas. Os outros cards não são regravados. */
 export async function PATCH(req: Request, { params }: Ctx) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
@@ -67,25 +114,26 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
     const body = moveSchema.safeParse(await req.json().catch(() => null));
     if (!body.success) return Response.json({ error: "Dados inválidos" }, { status: 422 });
-    const { rowId, propertyId, value, rowIds } = body.data;
-    if (!db.rows.some((r) => r.id === rowId) || !db.properties.some((p) => p.id === propertyId))
+    const { rowId, propertyId, value, afterId, beforeId } = body.data;
+    const row = await prisma.databaseRow.findUnique({ where: { id: rowId, databaseId: dbId }, select: { id: true } });
+    if (!row || !db.properties.some((p) => p.id === propertyId))
         return Response.json({ error: "Não encontrado" }, { status: 404 });
 
-    // Linhas criadas por outra pessoa enquanto esta tela estava aberta vão para o fim.
-    const known = new Map(db.rows.map((r) => [r.id, r.order]));
-    const listed = [...new Set(rowIds)].filter((id) => known.has(id));
-    const ordered = [...listed, ...db.rows.map((r) => r.id).filter((id) => !listed.includes(id))];
-
-    await prisma.$transaction([
-        prisma.databaseValue.upsert({
+    const order = await prisma.$transaction(async (tx) => {
+        await tx.databaseValue.upsert({
             where: { rowId_propertyId: { rowId, propertyId } },
             create: { rowId, propertyId, value: value ?? undefined },
             update: { value: value ?? Prisma.DbNull },
-        }),
-        ...ordered.flatMap((id, order) =>
-            known.get(id) === order ? [] : [prisma.databaseRow.update({ where: { id }, data: { order } })]
-        ),
-    ]);
+        });
+        let position = await positionFor(tx, dbId, rowId, afterId, beforeId);
+        if (position === null) {
+            await renumber(tx, dbId);
+            position = await positionFor(tx, dbId, rowId, afterId, beforeId);
+        }
+        if (position === undefined || position === null) return undefined;
+        await tx.databaseRow.update({ where: { id: rowId }, data: { order: position } });
+        return position;
+    });
 
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, order });
 }
