@@ -113,19 +113,24 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
     async function submit() {
         if (!form.title.trim() || !form.startAt) return;
         setSubmitting(true);
+        // O formulário tem a hora local, sem fuso. Convertida aqui, ela vale igual em qualquer servidor.
+        const dates = {
+            startAt: new Date(form.startAt).toISOString(),
+            endAt: form.endAt ? new Date(form.endAt).toISOString() : null,
+        };
         try {
             if (activeEvent) {
                 const res = await fetch(`/api/calendar/events/${activeEvent.id}`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ ...form, endAt: form.endAt || null }),
+                    body: JSON.stringify({ ...form, ...dates }),
                 });
                 if (res.ok) { const ev = await res.json(); setEvents((prev) => prev.map((e) => (e.id === ev.id ? ev : e))); }
             } else {
                 const res = await fetch("/api/calendar/events", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ workspaceId, pageId: pageId || null, ...form, endAt: form.endAt || null }),
+                    body: JSON.stringify({ workspaceId, pageId: pageId || null, ...form, ...dates }),
                 });
                 if (res.ok) { const ev = await res.json(); setEvents((prev) => [...prev, ev]); }
             }
