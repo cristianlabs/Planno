@@ -1,4 +1,5 @@
 import { clsx } from "clsx";
+import { isAppImage } from "@/lib/attachments";
 
 /** Cores que a pessoa pode escolher no Perfil para o círculo com a inicial. */
 export const AVATAR_COLORS = {
@@ -37,7 +38,8 @@ function initials(name: string) {
 export function Avatar({ name, src, color, size = "md", className }: AvatarProps) {
     const sizeClass = { sm: "h-6 w-6 text-xs", md: "h-8 w-8 text-sm", lg: "h-10 w-10 text-base" }[size];
 
-    if (src) {
+    // Endereços de fora salvos antes desta conferência viram a inicial.
+    if (src && isAppImage(src)) {
         return (
             <img
                 src={src}

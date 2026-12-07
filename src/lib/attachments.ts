@@ -16,6 +16,12 @@ export interface AttachmentInfo {
 
 export const attachmentUrl = (id: string) => `/api/attachments/${id}`;
 
+/**
+ * Imagem servida pelo próprio Planno. Um endereço de fora carregaria no navegador dos colegas e
+ * contaria ao dono desse endereço quem abriu a página, de onde e quando.
+ */
+export const isAppImage = (src: string) => /^\/api\/attachments\/[A-Za-z0-9_-]+$/.test(src);
+
 /** Envia um arquivo para a página ou para um card dela. O erro traz a mensagem para mostrar. */
 export async function uploadFile(pageId: string, file: File, rowId?: string): Promise<AttachmentInfo> {
     if (file.size > MAX_FILE_SIZE) throw new Error(`${file.name}: ${FILE_TOO_LARGE}.`);

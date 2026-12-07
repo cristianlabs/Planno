@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAppImage } from "@/lib/attachments";
 
 export const emailSchema = z.string().trim().toLowerCase().email("Email inválido");
 
@@ -36,7 +37,7 @@ export type CadastroSchema = z.infer<typeof cadastroSchema>;
 export const updateUserSchema = z.object({
     name: z.string().trim().min(1, "Nome inválido").max(100, "Nome muito longo").optional(),
     bio: z.string().max(1000, "Bio muito longa").nullish(),
-    avatar: z.string().nullish(),
+    avatar: z.string().refine(isAppImage, "O avatar precisa ser uma imagem enviada ao Planno").nullish(),
     avatarColor: z.enum(["blue", "purple", "green", "red", "orange", "pink", "teal", "indigo"], { error: "Cor inválida" }).nullish(),
     currentPassword: z.string().optional(),
     newPassword: z.string().optional(),
