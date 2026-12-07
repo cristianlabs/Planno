@@ -41,6 +41,8 @@ model User {
     email     String   @unique
     password  String
     avatar    String?
+    /// Cor do círculo com a inicial, quando não há foto. Um dos nomes de AVATAR_COLORS.
+    avatarColor String? @map("avatar_color")
     bio       String?
     /// Muda quando a senha muda: sessões abertas antes disso deixam de valer.
     sessionVersion Int @default(0) @map("session_version")

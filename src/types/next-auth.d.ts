@@ -4,6 +4,7 @@ declare module "next-auth" {
     interface Session {
         user: {
             id: string;
+            avatarColor: string | null;
         } & DefaultSession["user"];
     }
 }

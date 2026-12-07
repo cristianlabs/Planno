@@ -399,7 +399,7 @@ function PersonCell({ people, value, canEdit, onChange }: { people: Person[]; va
             >
                 {selected.map((person) => (
                     <span key={person.id} className="flex items-center gap-1.5 text-sm">
-                        <Avatar name={person.name} size="sm" />
+                        <Avatar name={person.name} color={person.avatarColor} size="sm" />
                         {person.name}
                     </span>
                 ))}
@@ -414,7 +414,7 @@ function PersonCell({ people, value, canEdit, onChange }: { people: Person[]; va
                             onClick={() => toggle(person)}
                             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
                         >
-                            <Avatar name={person.name} size="sm" />
+                            <Avatar name={person.name} color={person.avatarColor} size="sm" />
                             <span className="flex-1 truncate">{person.name}</span>
                             {selected.includes(person) && <Check className="h-4 w-4 text-blue-600" />}
                         </button>

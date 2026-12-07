@@ -38,7 +38,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
   // Load all workspace members for @mention autocomplete
   const allMembers = await prisma.workspaceMember.findMany({
     where: { workspaceId: page.workspaceId },
-    include: { user: { select: { id: true, name: true } } },
+    include: { user: { select: { id: true, name: true, avatarColor: true } } },
   });
 
   const renderId = crypto.randomUUID();

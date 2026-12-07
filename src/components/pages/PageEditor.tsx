@@ -15,7 +15,7 @@ import { CalendarView } from "@/components/calendar/CalendarView";
 import type { DatabaseData } from "@/types/database";
 
 interface WorkspaceMember {
-    user: { id: string; name: string };
+    user: { id: string; name: string; avatarColor: string | null };
 }
 
 interface PageEditorProps {
@@ -50,6 +50,8 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
     const [showPageCalendar, setShowPageCalendar] = useState(false);
     const titleRef = useRef<HTMLDivElement>(null);
     const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** Título digitado que ainda espera a pausa de digitação para ser salvo. */
+    const pendingTitle = useRef<string | null>(null);
     const { updatePage } = usePagesStore();
     const setCurrentWorkspace = useWorkspaceStore((s) => s.setCurrentWorkspace);
     const comments = {
@@ -89,12 +91,38 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
     function onTitleInput() {
         if (!titleRef.current || !canEdit) return;
         const title = titleRef.current.innerText.trim() || "Sem título";
+        pendingTitle.current = title;
         if (saveTimeout.current) clearTimeout(saveTimeout.current);
         saveTimeout.current = setTimeout(() => {
+            pendingTitle.current = null;
             patch({ title });
             updatePage(page.id, { title });
         }, 600);
     }
+
+    // Quem renomeia e sai logo em seguida, para outra tela ou fechando a aba, não perde o nome.
+    useEffect(() => {
+        const pageId = page.id;
+        function flushTitle() {
+            const title = pendingTitle.current;
+            if (title === null) return;
+            pendingTitle.current = null;
+            if (saveTimeout.current) clearTimeout(saveTimeout.current);
+            // keepalive: o pedido termina mesmo com a aba fechando.
+            fetch(`/api/pages/${pageId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ title }),
+                keepalive: true,
+            }).catch(() => {});
+            updatePage(pageId, { title });
+        }
+        window.addEventListener("pagehide", flushTitle);
+        return () => {
+            window.removeEventListener("pagehide", flushTitle);
+            flushTitle();
+        };
+    }, [page.id, updatePage]);
 
     function onTitleKeyDown(e: React.KeyboardEvent) {
         if (e.key === "Enter") e.preventDefault();

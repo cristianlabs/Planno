@@ -10,6 +10,7 @@ import { Popover } from "@/components/ui/Popover";
 interface Member {
     id: string;
     name: string;
+    avatarColor?: string | null;
 }
 
 interface Comment {
@@ -78,7 +79,7 @@ export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canMod
             <ul className="flex flex-col gap-4">
                 {comments?.map((comment) => (
                     <li key={comment.id} className="group flex gap-3">
-                        <Avatar name={comment.author.name} src={comment.author.avatar} />
+                        <Avatar name={comment.author.name} src={comment.author.avatar} color={comment.author.avatarColor} />
                         <div className="min-w-0 flex-1">
                             <p className="text-sm">
                                 <span className="font-medium">{comment.author.name}</span>
@@ -212,7 +213,7 @@ function CommentForm({ members, onSubmit }: { members: Member[]; onSubmit: (body
                                 i === selected ? "bg-blue-50 dark:bg-blue-950" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
                             )}
                         >
-                            <Avatar name={member.name} size="sm" />
+                            <Avatar name={member.name} color={member.avatarColor} size="sm" />
                             <span className="truncate">{member.name}</span>
                         </button>
                     ))}

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { User, Mail, FileText, Lock, Building2, Calendar, Check, AlertCircle } from "lucide-react";
 import { clsx } from "clsx";
-import { signOut } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
+import { AVATAR_COLORS, avatarColorClass, type AvatarColor } from "@/components/ui/Avatar";
 import { passwordSchema } from "@/lib/validations/auth";
 
 interface UserData {
@@ -11,6 +12,7 @@ interface UserData {
     name: string;
     email: string;
     avatar: string | null;
+    avatarColor: string | null;
     bio: string | null;
     createdAt: Date;
 }
@@ -28,6 +30,11 @@ interface Props {
     pageCount: number;
 }
 
+const COLOR_NAMES: Record<AvatarColor, string> = {
+    blue: "azul", purple: "roxa", green: "verde", red: "vermelha",
+    orange: "laranja", pink: "rosa", teal: "verde-azulada", indigo: "anil",
+};
+
 const ROLE_LABELS: Record<string, string> = {
     OWNER: "Proprietário",
     ADMIN: "Administrador",
@@ -35,10 +42,6 @@ const ROLE_LABELS: Record<string, string> = {
     GUEST: "Convidado",
 };
 
-const AVATAR_COLORS = [
-    "bg-blue-600", "bg-purple-600", "bg-green-600", "bg-red-500",
-    "bg-orange-500", "bg-pink-600", "bg-teal-600", "bg-indigo-600",
-];
 
 type Tab = "dados" | "seguranca";
 
@@ -48,7 +51,8 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
     // Dados básicos
     const [name, setName] = useState(user.name);
     const [bio, setBio] = useState(user.bio ?? "");
-    const [avatarColor, setAvatarColor] = useState(0);
+    const [avatarColor, setAvatarColor] = useState(user.avatarColor);
+    const { update: refreshSession } = useSession();
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState("");
@@ -73,6 +77,24 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
         setSaving(false);
         if (res.ok) { setSaved(true); setTimeout(() => setSaved(false), 2500); }
         else { const d = await res.json(); setError(d.error ?? "Erro ao salvar"); }
+    }
+
+    /** Salva na hora; o menu lateral e os comentários passam a usar a cor nova. */
+    async function pickColor(color: AvatarColor) {
+        const previous = avatarColor;
+        setAvatarColor(color);
+        setError("");
+        const res = await fetch(`/api/users/${user.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ avatarColor: color }),
+        }).catch(() => null);
+        if (!res?.ok) {
+            setAvatarColor(previous);
+            setError("Não foi possível salvar a cor.");
+            return;
+        }
+        refreshSession();
     }
 
     async function changePassword() {
@@ -104,18 +126,20 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
         <div className="mx-auto max-w-3xl px-4 sm:px-8 pb-24 pt-8 sm:pt-12">
             {}
             <div className="mb-8 flex items-center gap-5">
-                <div className={clsx("flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl text-3xl font-bold text-white", AVATAR_COLORS[avatarColor])}>
+                <div className={clsx("flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl text-3xl font-bold text-white", avatarColorClass(avatarColor))}>
                     {initial}
                 </div>
                 <div>
                     <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">{name || "Meu Perfil"}</h1>
                     <p className="text-sm text-neutral-500">{user.email}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                        {AVATAR_COLORS.map((c, i) => (
+                        {(Object.entries(AVATAR_COLORS) as [AvatarColor, string][]).map(([color, bg]) => (
                             <button
-                                key={i}
-                                onClick={() => setAvatarColor(i)}
-                                className={clsx("h-5 w-5 rounded-full transition-transform hover:scale-110", c, avatarColor === i && "ring-2 ring-offset-2 ring-neutral-400 dark:ring-offset-neutral-900")}
+                                key={color}
+                                onClick={() => pickColor(color)}
+                                aria-label={`Cor ${COLOR_NAMES[color]}`}
+                                aria-pressed={avatarColorClass(avatarColor) === bg}
+                                className={clsx("h-5 w-5 rounded-full transition-transform hover:scale-110", bg, avatarColorClass(avatarColor) === bg && "ring-2 ring-offset-2 ring-neutral-400 dark:ring-offset-neutral-900")}
                             />
                         ))}
                     </div>

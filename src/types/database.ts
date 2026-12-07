@@ -17,6 +17,7 @@ export interface PropertyConfig {
 export interface Person {
     id: string;
     name: string;
+    avatarColor?: string | null;
 }
 
 export interface DbProperty {

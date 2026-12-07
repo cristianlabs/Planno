@@ -11,7 +11,7 @@ const createSchema = z.object({
 });
 
 const commentInclude = {
-    author: { select: { id: true, name: true, avatar: true } },
+    author: { select: { id: true, name: true, avatar: true, avatarColor: true } },
     mentions: { select: { user: { select: { id: true, name: true } } } },
 };
 

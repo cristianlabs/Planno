@@ -37,6 +37,7 @@ export const updateUserSchema = z.object({
     name: z.string().trim().min(1, "Nome inválido").max(100, "Nome muito longo").optional(),
     bio: z.string().max(1000, "Bio muito longa").nullish(),
     avatar: z.string().nullish(),
+    avatarColor: z.enum(["blue", "purple", "green", "red", "orange", "pink", "teal", "indigo"], { error: "Cor inválida" }).nullish(),
     currentPassword: z.string().optional(),
     newPassword: z.string().optional(),
 });

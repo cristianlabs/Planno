@@ -258,7 +258,7 @@ export function Sidebar() {
                             aria-expanded={userMenuOpen}
                             className="flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
                         >
-                            <Avatar name={session.user.name ?? "U"} src={session.user.image} size="sm" />
+                            <Avatar name={session.user.name ?? "U"} src={session.user.image} color={session.user.avatarColor} size="sm" />
                             <span className="flex-1 truncate text-left">{session.user.name}</span>
                         </button>
                         <NotificationBell />

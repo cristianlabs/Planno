@@ -298,7 +298,7 @@ function CardFace({ db, row, titleId }: { db: DatabaseController; row: DbRow; ti
                         <span className="ml-auto flex gap-1">
                             {[...people].map((person) => (
                                 <span key={person.id} title={person.name}>
-                                    <Avatar name={person.name} size="sm" />
+                                    <Avatar name={person.name} color={person.avatarColor} size="sm" />
                                 </span>
                             ))}
                         </span>
