@@ -24,6 +24,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (body.bio !== undefined) data.bio = body.bio ?? null;
     if (body.avatar !== undefined) data.avatar = body.avatar ?? null;
     if (body.avatarColor !== undefined) data.avatarColor = body.avatarColor ?? null;
+    if (body.weeklyDigest !== undefined) data.weeklyDigest = body.weeklyDigest;
     if (body.newPassword !== undefined) {
         if (!body.currentPassword) return Response.json({ error: "Senha atual obrigatória" }, { status: 422 });
         const newPassword = passwordSchema.safeParse(body.newPassword);
@@ -44,7 +45,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const user = await prisma.user.update({
         where: { id: userId },
         data,
-        select: { id: true, name: true, email: true, avatar: true, avatarColor: true, bio: true },
+        select: { id: true, name: true, email: true, avatar: true, avatarColor: true, bio: true, weeklyDigest: true },
     });
 
     return Response.json(user);

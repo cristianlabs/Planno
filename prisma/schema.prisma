@@ -46,6 +46,10 @@ model User {
     bio       String?
     /// Muda quando a senha muda: sessões abertas antes disso deixam de valer.
     sessionVersion Int @default(0) @map("session_version")
+    /// Recebe toda segunda o e-mail com os cards da semana. Desliga no Perfil.
+    weeklyDigest Boolean @default(true) @map("weekly_digest")
+    /// Quando o último resumo semanal saiu, para não mandar duas vezes na mesma semana.
+    lastDigestAt DateTime? @map("last_digest_at")
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 

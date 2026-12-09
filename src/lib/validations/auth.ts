@@ -39,6 +39,7 @@ export const updateUserSchema = z.object({
     bio: z.string().max(1000, "Bio muito longa").nullish(),
     avatar: z.string().refine(isAppImage, "O avatar precisa ser uma imagem enviada ao Planno").nullish(),
     avatarColor: z.enum(["blue", "purple", "green", "red", "orange", "pink", "teal", "indigo"], { error: "Cor inválida" }).nullish(),
+    weeklyDigest: z.boolean({ error: "Valor inválido" }).optional(),
     currentPassword: z.string().optional(),
     newPassword: z.string().optional(),
 });

@@ -20,7 +20,7 @@ export async function openTasks(userId: string, workspaceId?: string) {
         },
         include: {
             values: true,
-            database: { include: { page: { select: { id: true, title: true } }, properties: { orderBy: { order: "asc" } } } },
+            database: { include: { page: { select: { id: true, title: true, workspace: { select: { name: true } } } }, properties: { orderBy: { order: "asc" } } } },
         },
         orderBy: [{ databaseId: "asc" }, { order: "asc" }],
     });

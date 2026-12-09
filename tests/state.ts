@@ -7,6 +7,7 @@ export interface SentMail {
     to: string;
     subject: string;
     text: string;
+    html?: string;
 }
 
 export const state = {

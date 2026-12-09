@@ -14,6 +14,7 @@ interface UserData {
     avatar: string | null;
     avatarColor: string | null;
     bio: string | null;
+    weeklyDigest: boolean;
     createdAt: Date;
 }
 
@@ -52,6 +53,8 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
     const [name, setName] = useState(user.name);
     const [bio, setBio] = useState(user.bio ?? "");
     const [avatarColor, setAvatarColor] = useState(user.avatarColor);
+    const [weeklyDigest, setWeeklyDigest] = useState(user.weeklyDigest);
+    const [digestError, setDigestError] = useState("");
     const { update: refreshSession } = useSession();
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -95,6 +98,22 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
             return;
         }
         refreshSession();
+    }
+
+    /** Salva na hora, como a cor do avatar. */
+    async function toggleWeeklyDigest() {
+        const next = !weeklyDigest;
+        setWeeklyDigest(next);
+        setDigestError("");
+        const res = await fetch(`/api/users/${user.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ weeklyDigest: next }),
+        }).catch(() => null);
+        if (!res?.ok) {
+            setWeeklyDigest(!next);
+            setDigestError("Não foi possível salvar. Tente de novo.");
+        }
     }
 
     async function changePassword() {
@@ -252,7 +271,40 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
                         </div>
                     </div>
 
-                    {}
+                    <div className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+                        <h3 className="mb-4 font-semibold text-neutral-800 dark:text-neutral-200">E-mails</h3>
+                        <div className="flex items-start justify-between gap-4">
+                            <div>
+                                <p id="weekly-digest-label" className="text-sm font-medium text-neutral-800 dark:text-neutral-200">Resumo semanal</p>
+                                <p className="mt-0.5 text-xs text-neutral-500">
+                                    Toda segunda às 8h, os cards em que você é responsável: atrasados, desta semana e sem prazo.
+                                </p>
+                            </div>
+                            <button
+                                role="switch"
+                                aria-checked={weeklyDigest}
+                                aria-labelledby="weekly-digest-label"
+                                onClick={toggleWeeklyDigest}
+                                className={clsx(
+                                    "relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors",
+                                    weeklyDigest ? "bg-blue-600" : "bg-neutral-300 dark:bg-neutral-700"
+                                )}
+                            >
+                                <span
+                                    className={clsx(
+                                        "absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform",
+                                        weeklyDigest ? "translate-x-[22px]" : "translate-x-0.5"
+                                    )}
+                                />
+                            </button>
+                        </div>
+                        {digestError && (
+                            <div className="mt-3 flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-400">
+                                <AlertCircle className="h-4 w-4 shrink-0" /> {digestError}
+                            </div>
+                        )}
+                    </div>
+
                     <div className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
                         <h3 className="mb-4 font-semibold text-neutral-800 dark:text-neutral-200">Meus workspaces</h3>
                         <div className="flex flex-col gap-2">
