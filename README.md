@@ -16,6 +16,18 @@ npm run dev
 
 O app abre em http://localhost:3000. Depois de mudar o `prisma/schema.prisma`, crie a migration com `npm run db:migrate`.
 
+## Testes
+
+Com o Postgres do Docker rodando:
+
+```bash
+npm test
+```
+
+Os testes chamam as rotas da API direto, num banco separado (`taskflow_test`), criado e migrado sozinho na primeira vez. Esse banco é apagado antes de cada teste, por isso o nome dele precisa terminar em `_test`; para usar outro, defina `TEST_DATABASE_URL`. Ficam em `tests/`: acesso entre workspaces e papéis, convites e cadastro, troca de senha, ordem dos cards e colunas do quadro.
+
+`npm run test:watch` roda de novo a cada arquivo salvo.
+
 ## Publicar na Vercel, com banco no Neon
 
 Preencha na Vercel `DATABASE_URL` (endereço do Neon com `-pooler`), `DATABASE_URL_UNPOOLED` (sem `-pooler`), `AUTH_SECRET`, `APP_URL`, `SMTP_URL` e `EMAIL_FROM`.
