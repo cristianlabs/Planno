@@ -9,6 +9,6 @@ export const databaseContent = {
     views: { orderBy: { order: "asc" }, select: { id: true, name: true, type: true, order: true, config: true } },
     rows: {
         orderBy: { order: "asc" },
-        select: { id: true, order: true, values: { select: { propertyId: true, value: true } } },
+        select: { id: true, order: true, hiddenFromDigest: true, values: { select: { propertyId: true, value: true } } },
     },
 } satisfies Prisma.DatabaseSelect;

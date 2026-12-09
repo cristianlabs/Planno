@@ -277,7 +277,8 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
                             <div>
                                 <p id="weekly-digest-label" className="text-sm font-medium text-neutral-800 dark:text-neutral-200">Resumo semanal</p>
                                 <p className="mt-0.5 text-xs text-neutral-500">
-                                    Toda segunda às 8h, os cards em que você é responsável: atrasados, desta semana e sem prazo.
+                                    Uma vez por semana, no dia escolhido pelo proprietário de cada workspace, os cards em que você é
+                                    responsável: atrasados, dos próximos 7 dias e sem prazo. Desligado, você não recebe o resumo de nenhum workspace.
                                 </p>
                             </div>
                             <button

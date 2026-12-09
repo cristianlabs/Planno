@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { User, Building2, Users, Shield, Trash2, Crown, ChevronDown } from "lucide-react";
+import { User, Building2, Users, Shield, Trash2, Crown, ChevronDown, Mail } from "lucide-react";
 import { clsx } from "clsx";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -27,11 +27,19 @@ interface Invite {
 interface Props {
   invites: Invite[];
   user: { id: string; name: string; email: string; avatar: string | null };
-  workspace: { id: string; name: string; icon: string | null; myRole: string };
-  members: { id: string; role: string; joinedAt: string; user: { id: string; name: string; email: string; avatar: string | null } }[];
+  workspace: { id: string; name: string; icon: string | null; myRole: string; digestDay: number | null };
+  members: {
+    id: string;
+    role: string;
+    joinedAt: string;
+    receivesDigest?: boolean;
+    user: { id: string; name: string; email: string; avatar: string | null; weeklyDigest?: boolean };
+  }[];
 }
 
-type Tab = "perfil" | "workspace" | "membros";
+type Tab = "perfil" | "workspace" | "membros" | "resumo";
+
+const DIGEST_DAYS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 
 export function ConfiguracoesClient({ user, workspace, members: initialMembers, invites: initialInvites }: Props) {
   const [tab, setTab] = useState<Tab>("perfil");
@@ -53,6 +61,40 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
   const [inviteError, setInviteError] = useState("");
 
   const canManage = workspace.myRole === "OWNER" || workspace.myRole === "ADMIN";
+  const isOwner = workspace.myRole === "OWNER";
+
+  const [digestDay, setDigestDay] = useState(workspace.digestDay);
+  const [digestError, setDigestError] = useState("");
+
+  /** Salva na hora. Se der errado, volta ao que estava e avisa. */
+  async function saveDigestDay(day: number | null) {
+    const previous = digestDay;
+    setDigestDay(day);
+    setDigestError("");
+    const res = await fetch(`/api/workspaces/${workspace.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ digestDay: day }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setDigestDay(previous);
+      setDigestError("Não foi possível salvar o dia. Tente de novo.");
+    }
+  }
+
+  async function setReceivesDigest(memberId: string, receivesDigest: boolean) {
+    setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, receivesDigest } : m)));
+    setDigestError("");
+    const res = await fetch(`/api/workspaces/${workspace.id}/members/${memberId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receivesDigest }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, receivesDigest: !receivesDigest } : m)));
+      setDigestError("Não foi possível salvar. Tente de novo.");
+    }
+  }
 
   async function saveName() {
     if (!name.trim() || name === user.name) return;
@@ -128,6 +170,7 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
     { key: "perfil", label: "Meu perfil", icon: <User className="h-4 w-4" /> },
     { key: "workspace", label: "Workspace", icon: <Building2 className="h-4 w-4" /> },
     { key: "membros", label: "Membros", icon: <Users className="h-4 w-4" /> },
+    ...(isOwner ? [{ key: "resumo" as Tab, label: "Resumo por e-mail", icon: <Mail className="h-4 w-4" /> }] : []),
   ];
 
   return (
@@ -323,6 +366,55 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
                 </ul>
               </>
             )}
+          </section>
+        )}
+
+        {tab === "resumo" && isOwner && (
+          <section>
+            <h2 className="mb-2 text-xl font-semibold text-neutral-900 dark:text-neutral-100">Resumo semanal por e-mail</h2>
+            <p className="mb-6 text-sm text-neutral-500">
+              No dia escolhido, às 8h, cada pessoa marcada recebe os cards em que é responsável neste workspace: os atrasados, os dos
+              próximos 7 dias e os sem prazo. Quem não tem nada pendente não recebe. Para tirar um card do resumo, abra o card no quadro.
+            </p>
+
+            <label htmlFor="digest-day" className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Dia do envio</label>
+            <select
+              id="digest-day"
+              value={digestDay ?? "off"}
+              onChange={(e) => saveDigestDay(e.target.value === "off" ? null : Number(e.target.value))}
+              className="mb-8 w-full max-w-xs rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900"
+            >
+              {DIGEST_DAYS.map((label, day) => (
+                <option key={day} value={day}>{label}</option>
+              ))}
+              <option value="off">Não enviar</option>
+            </select>
+
+            <p className="mb-2 text-sm font-medium text-neutral-700 dark:text-neutral-300">Quem recebe</p>
+            <div className={clsx("divide-y divide-neutral-100 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-700", digestDay === null && "opacity-50")}>
+              {members.map((m) => (
+                <label key={m.id} className="flex cursor-pointer items-center gap-3 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    checked={m.receivesDigest ?? true}
+                    disabled={digestDay === null}
+                    onChange={(e) => setReceivesDigest(m.id, e.target.checked)}
+                    aria-label={`${m.user.name} recebe o resumo`}
+                    className="h-4 w-4 accent-blue-600"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">{m.user.name}</span>
+                    <span className="block truncate text-xs text-neutral-400">{m.user.email}</span>
+                    {m.user.weeklyDigest === false && (
+                      <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
+                        Desligou o resumo no Perfil e não vai receber
+                      </span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+            {digestError && <p role="alert" className="mt-3 text-sm text-red-500">{digestError}</p>}
           </section>
         )}
       </div>

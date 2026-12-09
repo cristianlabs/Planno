@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { sendWeeklyDigests } from "@/lib/weekly-digest";
+import { sendDigests } from "@/lib/weekly-digest";
 
 // Tempo para mandar os e-mails de todo mundo, um de cada vez.
 export const maxDuration = 60;
@@ -13,7 +13,10 @@ function authorized(req: Request) {
     return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** Disparado toda segunda às 8h de Brasília (vercel.json, ou o serviço cron do Docker). */
+/**
+ * Disparado todo dia às 8h de Brasília (vercel.json, ou o serviço cron do Docker). Só mandam e-mail
+ * os workspaces cujo proprietário escolheu o dia de hoje.
+ */
 export async function GET(req: Request) {
     if (!process.env.CRON_SECRET) {
         console.error("CRON_SECRET não está configurado: o resumo semanal não foi enviado.");
@@ -21,7 +24,7 @@ export async function GET(req: Request) {
     }
     if (!authorized(req)) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
-    const result = await sendWeeklyDigests();
+    const result = await sendDigests();
     console.log("Resumo semanal:", result);
     return Response.json(result);
 }

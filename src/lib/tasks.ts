@@ -35,6 +35,7 @@ export async function openTasks(userId: string, workspaceId?: string) {
                 page: row.database.page,
                 status: cardStatus(row, properties),
                 due: cardDueDate(row, properties),
+                hiddenFromDigest: row.hiddenFromDigest,
             };
         })
         .filter((task) => !task.status || !isDoneColumn(task.status));

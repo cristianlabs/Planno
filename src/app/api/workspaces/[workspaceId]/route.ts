@@ -23,6 +23,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
     const body = await readBody(req, updateWorkspaceSchema);
     if (body.error) return body.error;
+    // O dia do resumo por e-mail é decisão só do proprietário.
+    if (body.data.digestDay !== undefined && member.role !== "OWNER")
+        return Response.json({ error: "Só o proprietário escolhe o dia do resumo" }, { status: 403 });
 
     const workspace = await prisma.workspace.update({ where: { id: workspaceId }, data: body.data });
     return Response.json(workspace);

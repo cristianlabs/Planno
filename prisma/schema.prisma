@@ -46,10 +46,8 @@ model User {
     bio       String?
     /// Muda quando a senha muda: sessões abertas antes disso deixam de valer.
     sessionVersion Int @default(0) @map("session_version")
-    /// Recebe toda segunda o e-mail com os cards da semana. Desliga no Perfil.
+    /// A pessoa aceita o resumo semanal por e-mail. Desliga no Perfil, valendo para todos os workspaces.
     weeklyDigest Boolean @default(true) @map("weekly_digest")
-    /// Quando o último resumo semanal saiu, para não mandar duas vezes na mesma semana.
-    lastDigestAt DateTime? @map("last_digest_at")
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -95,6 +93,8 @@ model Workspace {
     id        String   @id @default(cuid())
     name      String
     icon      String?
+    /// Dia da semana do resumo por e-mail, escolhido pelo proprietário: 0 = domingo … 6 = sábado. Vazio = não envia.
+    digestDay Int?     @default(1) @map("digest_day")
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -139,6 +139,11 @@ model WorkspaceMember {
     user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
     joinedAt DateTime @default(now()) @map("joined_at")
+
+    /// O proprietário escolheu esta pessoa para receber o resumo semanal deste workspace.
+    receivesDigest Boolean   @default(true) @map("receives_digest")
+    /// Quando o último resumo deste workspace saiu para esta pessoa, para não repetir na mesma semana.
+    lastDigestAt   DateTime? @map("last_digest_at")
 
     @@unique([workspaceId, userId])
     @@index([userId])
@@ -307,6 +312,8 @@ model DatabaseRow {
     databaseId String          @map("database_id")
     database   Database        @relation(fields: [databaseId], references: [id], onDelete: Cascade)
     order      Float           @default(0)
+    /// O proprietário tirou este card do resumo semanal por e-mail. Continua no quadro, no sino e em Minhas tarefas.
+    hiddenFromDigest Boolean   @default(false) @map("hidden_from_digest")
     values     DatabaseValue[]
     comments   Comment[]
     attachments Attachment[]

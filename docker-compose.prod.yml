@@ -22,7 +22,8 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:?preencha no .env.prod}
       CRON_SECRET: ${CRON_SECRET:?preencha no .env.prod}
 
-  # Dispara o resumo semanal por e-mail toda segunda às 8h de Brasília (11h UTC).
+  # Dispara o resumo semanal por e-mail todo dia às 8h de Brasília (11h UTC). Cada workspace
+  # só manda no dia da semana que o proprietário escolheu.
   cron:
     image: alpine:3
     restart: unless-stopped
@@ -35,7 +36,7 @@ services:
       - sh
       - -c
       - |
-        echo '0 11 * * 1 wget -q -O - --header "Authorization: Bearer '"$$CRON_SECRET"'" http://app:3000/api/cron/resumo-semanal' | crontab -
+        echo '0 11 * * * wget -q -O - --header "Authorization: Bearer '"$$CRON_SECRET"'" http://app:3000/api/cron/resumo-semanal' | crontab -
         exec crond -f -l 6
 
   # Recebe os acessos e cuida do certificado HTTPS sozinho.

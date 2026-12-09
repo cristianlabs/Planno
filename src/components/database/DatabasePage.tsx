@@ -27,10 +27,12 @@ const VIEW_ICONS: Record<ViewType, React.ReactNode> = {
 interface DatabasePageProps {
     db: DatabaseData;
     canEdit: boolean;
+    /** Só o proprietário do workspace tira cards do resumo semanal por e-mail. */
+    isOwner?: boolean;
     comments: CommentsPanelProps;
 }
 
-export function DatabasePage({ db: initial, canEdit, comments }: DatabasePageProps) {
+export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }: DatabasePageProps) {
     const router = useRouter();
     const db = useDatabase(initial, comments.members);
     const filter = useFilters(db);
@@ -98,7 +100,7 @@ export function DatabasePage({ db: initial, canEdit, comments }: DatabasePagePro
                 )}
             </div>
 
-            {openRow && <CardDialog key={openRow.id} db={db} row={openRow} canEdit={canEdit} comments={comments} onClose={closeCard} />}
+            {openRow && <CardDialog key={openRow.id} db={db} row={openRow} canEdit={canEdit} isOwner={isOwner} comments={comments} onClose={closeCard} />}
         </div>
     );
 }

@@ -36,6 +36,8 @@ export interface DbValue {
 export interface DbRow {
     id: string;
     order: number;
+    /** O proprietário tirou o card do resumo semanal por e-mail. */
+    hiddenFromDigest?: boolean;
     values: DbValue[];
 }
 

@@ -301,7 +301,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
 
             {/* Content: editor ou banco de dados */}
             {page.isDatabase && db ? (
-                <DatabasePage db={db} canEdit={canEdit} comments={comments} />
+                <DatabasePage db={db} canEdit={canEdit} isOwner={role === "OWNER"} comments={comments} />
             ) : (
                 <TiptapEditor
                     pageId={page.id}

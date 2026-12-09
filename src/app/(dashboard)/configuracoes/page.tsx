@@ -24,7 +24,7 @@ export default async function ConfiguracoesPage() {
         workspace: {
           include: {
             members: {
-              include: { user: { select: { id: true, name: true, email: true, avatar: true } } },
+              include: { user: { select: { id: true, name: true, email: true, avatar: true, weeklyDigest: true } } },
               orderBy: { joinedAt: "asc" },
             },
           },
@@ -53,13 +53,22 @@ export default async function ConfiguracoesPage() {
         name: membership.workspace.name,
         icon: membership.workspace.icon,
         myRole: membership.role,
+        digestDay: membership.workspace.digestDay,
       }}
       invites={invites}
       members={membership.workspace.members.map((m) => ({
         id: m.id,
         role: m.role,
         joinedAt: m.joinedAt.toISOString(),
-        user: m.user,
+        // Quem recebe o resumo, e quem o desligou no Perfil, só aparece para o proprietário, que é quem escolhe.
+        ...(membership.role === "OWNER" && { receivesDigest: m.receivesDigest }),
+        user: {
+          id: m.user.id,
+          name: m.user.name,
+          email: m.user.email,
+          avatar: m.user.avatar,
+          ...(membership.role === "OWNER" && { weeklyDigest: m.user.weeklyDigest }),
+        },
       }))}
     />
   );

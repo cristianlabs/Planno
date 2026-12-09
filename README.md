@@ -32,7 +32,7 @@ Os testes chamam as rotas da API direto, num banco separado (`taskflow_test`), c
 
 Preencha na Vercel `DATABASE_URL` (endereço do Neon com `-pooler`), `DATABASE_URL_UNPOOLED` (sem `-pooler`), `AUTH_SECRET`, `APP_URL`, `SMTP_URL`, `EMAIL_FROM` e `CRON_SECRET`.
 
-Toda segunda às 8h (horário de Brasília) a Vercel dispara o resumo semanal por e-mail, configurado em `vercel.json`. Sem o `CRON_SECRET`, o disparo é recusado. No servidor próprio, quem dispara é o serviço `cron` do `docker-compose.prod.yml`.
+Todo dia às 8h (horário de Brasília) a Vercel dispara o resumo semanal por e-mail, configurado em `vercel.json`; cada workspace só envia no dia da semana que o proprietário escolheu em Configurações. Sem o `CRON_SECRET`, o disparo é recusado. No servidor próprio, quem dispara é o serviço `cron` do `docker-compose.prod.yml`.
 
 Cada publicação em produção aplica as migrations sozinha. As de teste (preview) não aplicam: dê a elas um banco separado, para não mexerem nos dados reais.
 

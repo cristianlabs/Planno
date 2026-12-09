@@ -92,6 +92,13 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             if (row) setRows((prev) => [...prev, row]);
         },
 
+        /** Tira o card do resumo semanal por e-mail, ou põe de volta. Se falhar, volta ao que estava. */
+        async setHiddenFromDigest(rowId: string, hiddenFromDigest: boolean) {
+            setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, hiddenFromDigest } : r)));
+            const saved = await send("PATCH", `/rows/${rowId}`, { hiddenFromDigest });
+            if (!saved) setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, hiddenFromDigest: !hiddenFromDigest } : r)));
+        },
+
         deleteRow(rowId: string) {
             setRows((prev) => prev.filter((r) => r.id !== rowId));
             return send("DELETE", `/rows/${rowId}`);

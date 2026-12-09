@@ -1,7 +1,7 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { changeRoleSchema } from "@/lib/validations/workspace";
+import { updateMemberSchema } from "@/lib/validations/workspace";
 
 type Ctx = { params: Promise<{ workspaceId: string; memberId: string }> };
 
@@ -20,14 +20,19 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!requester || (requester.role !== "OWNER" && requester.role !== "ADMIN"))
         return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const body = await readBody(req, changeRoleSchema);
+    const body = await readBody(req, updateMemberSchema);
     if (body.error) return body.error;
+    const { role, receivesDigest } = body.data;
+    // Quem recebe o resumo por e-mail é decisão só do proprietário.
+    if (receivesDigest !== undefined && requester.role !== "OWNER")
+        return Response.json({ error: "Só o proprietário escolhe quem recebe o resumo" }, { status: 403 });
 
     const target = await prisma.workspaceMember.findUnique({ where: { id: memberId, workspaceId } });
     if (!target) return Response.json({ error: "Não encontrado" }, { status: 404 });
-    if (target.role === "OWNER") return Response.json({ error: "Não é possível alterar o proprietário" }, { status: 400 });
+    if (role !== undefined && target.role === "OWNER")
+        return Response.json({ error: "Não é possível alterar o proprietário" }, { status: 400 });
 
-    const updated = await prisma.workspaceMember.update({ where: { id: memberId }, data: { role: body.data.role } });
+    const updated = await prisma.workspaceMember.update({ where: { id: memberId }, data: { role, receivesDigest } });
     return Response.json(updated);
 }
 

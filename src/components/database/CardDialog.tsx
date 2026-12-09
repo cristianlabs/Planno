@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Trash2, UserPlus, X } from "lucide-react";
+import { MailX, Trash2, UserPlus, X } from "lucide-react";
 import type { DbRow } from "@/types/database";
 import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { CardAttachments } from "./CardAttachments";
@@ -14,11 +14,12 @@ interface CardDialogProps {
     db: DatabaseController;
     row: DbRow;
     canEdit: boolean;
+    isOwner?: boolean;
     comments: CommentsPanelProps;
     onClose: () => void;
 }
 
-export function CardDialog({ db, row, canEdit, comments, onClose }: CardDialogProps) {
+export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClose }: CardDialogProps) {
     useEffect(() => {
         function onKeyDown(e: KeyboardEvent) {
             // Se um campo ou menu já tratou o Esc, a janela continua aberta.
@@ -84,6 +85,22 @@ export function CardDialog({ db, row, canEdit, comments, onClose }: CardDialogPr
                         </button>
                     )}
                 </div>
+
+                {isOwner ? (
+                    <label className="mt-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+                        <input
+                            type="checkbox"
+                            checked={!row.hiddenFromDigest}
+                            onChange={(e) => db.setHiddenFromDigest(row.id, !e.target.checked)}
+                            className="h-4 w-4 accent-blue-600"
+                        />
+                        Incluir no resumo semanal por e-mail
+                    </label>
+                ) : row.hiddenFromDigest && (
+                    <p className="mt-4 flex items-center gap-1.5 text-xs text-neutral-400">
+                        <MailX className="h-3.5 w-3.5" /> Fora do resumo semanal por e-mail
+                    </p>
+                )}
 
                 <CardAttachments pageId={comments.pageId} rowId={row.id} canEdit={canEdit} />
                 <CommentsPanel {...comments} rowId={row.id} />
