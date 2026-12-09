@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Plus, X, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 
@@ -59,19 +59,21 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
     const [events, setEvents] = useState<CalendarEvent[]>([]);
     const [showForm, setShowForm] = useState(false);
     const [form, setForm] = useState<EventForm>(EMPTY_FORM);
-    const [selectedDay, setSelectedDay] = useState<number | null>(null);
     const [activeEvent, setActiveEvent] = useState<CalendarEvent | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
-    const load = useCallback(async () => {
+    useEffect(() => {
+        // Trocando de mês rápido, a resposta de um mês antigo pode chegar depois: ela é descartada.
+        let stale = false;
         const from = new Date(year, month, 1).toISOString();
         const to = new Date(year, month + 1, 0, 23, 59, 59).toISOString();
         const qs = new URLSearchParams({ workspaceId, from, to, ...(pageId ? { pageId } : {}) });
-        const res = await fetch(`/api/calendar/events?${qs}`);
-        if (res.ok) setEvents(await res.json());
+        fetch(`/api/calendar/events?${qs}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: CalendarEvent[] | null) => { if (data && !stale) setEvents(data); })
+            .catch(() => {});
+        return () => { stale = true; };
     }, [workspaceId, pageId, year, month]);
-
-    useEffect(() => { load(); }, [load]);
 
     function prevMonth() {
         if (month === 0) { setMonth(11); setYear((y) => y - 1); }
@@ -87,7 +89,6 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
         const pad = (n: number) => String(n).padStart(2, "0");
         const dateStr = `${year}-${pad(month + 1)}-${pad(day)}`;
         setForm({ ...EMPTY_FORM, startAt: `${dateStr}T09:00`, endAt: `${dateStr}T10:00` });
-        setSelectedDay(day);
         setActiveEvent(null);
         setShowForm(true);
     }

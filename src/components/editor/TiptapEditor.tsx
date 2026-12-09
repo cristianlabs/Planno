@@ -275,6 +275,8 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
       Callout,
       Toggle,
       ToggleSummary,
+      // O ref só é lido quando a pessoa escolhe "Arquivo" no menu de barra, e não durante a renderização.
+      // eslint-disable-next-line react-hooks/refs
       ...(canEdit ? [buildSlashCommandExtension(() => fileInputRef.current?.click())] : []),
     ],
     content: initialContent ?? { type: "doc", content: [{ type: "paragraph" }] },

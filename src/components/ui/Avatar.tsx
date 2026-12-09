@@ -41,6 +41,8 @@ export function Avatar({ name, src, color, size = "md", className }: AvatarProps
     // Endereços de fora salvos antes desta conferência viram a inicial.
     if (src && isAppImage(src)) {
         return (
+            // O next/image buscaria a foto pelo servidor, sem o login da pessoa, e o anexo exige login.
+            // eslint-disable-next-line @next/next/no-img-element
             <img
                 src={src}
                 alt={name}

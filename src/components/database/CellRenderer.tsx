@@ -73,7 +73,6 @@ function TextCell({ value, canEdit, expanded, onChange }: { value: string; canEd
     const [draft, setDraft] = useState(value ?? "");
     const inputRef = useRef<HTMLTextAreaElement>(null);
 
-    useEffect(() => { setDraft(value ?? ""); }, [value]);
     useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
 
     function commit() {
@@ -85,7 +84,7 @@ function TextCell({ value, canEdit, expanded, onChange }: { value: string; canEd
         return (
             <div
                 className={clsx("min-h-[1.75rem] w-full px-2 py-1 text-sm", expanded ? "whitespace-pre-wrap break-words" : "truncate", canEdit && "cursor-text hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded")}
-                onClick={() => canEdit && setEditing(true)}
+                onClick={() => { if (canEdit) { setDraft(value ?? ""); setEditing(true); } }}
             >
                 {value ?? ""}
             </div>
@@ -114,7 +113,6 @@ function NumberCell({ value, canEdit, onChange }: { value: number; canEdit: bool
     const [draft, setDraft] = useState(value != null ? String(value) : "");
     const inputRef = useRef<HTMLInputElement>(null);
 
-    useEffect(() => { setDraft(value != null ? String(value) : ""); }, [value]);
     useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
 
     function commit() {
@@ -127,7 +125,7 @@ function NumberCell({ value, canEdit, onChange }: { value: number; canEdit: bool
         return (
             <div
                 className={clsx("min-h-[1.5rem] w-full px-2 py-1 text-right text-sm", canEdit && "cursor-text hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded")}
-                onClick={() => canEdit && setEditing(true)}
+                onClick={() => { if (canEdit) { setDraft(value != null ? String(value) : ""); setEditing(true); } }}
             >
                 {value != null ? value : ""}
             </div>

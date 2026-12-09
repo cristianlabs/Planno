@@ -18,15 +18,7 @@ interface PageItem {
     workspace?: { id: string; name: string; icon: string | null };
 }
 
-interface WorkspaceInfo {
-    id: string;
-    name: string;
-    icon: string | null;
-    role: string;
-}
-
 interface Props {
-    workspaces: WorkspaceInfo[];
     currentWorkspaceId: string;
     workspacePages: PageItem[];
     myPages: PageItem[];
@@ -37,7 +29,7 @@ interface Props {
 type ViewMode = "grid" | "list";
 type ActiveTab = "workspace" | "minhas" | "arquivadas";
 
-export function PaginasAreaClient({ workspaces, currentWorkspaceId, workspacePages, myPages, archivedPages }: Props) {
+export function PaginasAreaClient({ currentWorkspaceId, workspacePages, myPages, archivedPages }: Props) {
     const router = useRouter();
     const addPage = usePagesStore((s) => s.addPage);
     const [tab, setTab] = useState<ActiveTab>("workspace");

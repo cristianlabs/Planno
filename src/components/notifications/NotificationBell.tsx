@@ -52,7 +52,7 @@ export function NotificationBell() {
       if (Date.now() - lastLoad > POLL_EVERY) refresh();
     }
 
-    load();
+    refresh();
     const timer = setInterval(() => { if (!idle()) refresh(); }, POLL_EVERY);
     const events = ["pointerdown", "pointermove", "keydown", "wheel", "focus"] as const;
     events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }));
@@ -129,7 +129,7 @@ export function NotificationBell() {
                       )}
                     </p>
                     {n.data.body && (
-                      <p className="mt-0.5 truncate text-xs text-neutral-400">"{n.data.body}"</p>
+                      <p className="mt-0.5 truncate text-xs text-neutral-400">&ldquo;{n.data.body}&rdquo;</p>
                     )}
                     <p className="mt-1 text-[10px] text-neutral-400">{formatDate(n.createdAt)}</p>
                   </div>

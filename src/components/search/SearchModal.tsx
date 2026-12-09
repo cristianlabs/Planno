@@ -21,13 +21,21 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     const latest = useRef("");
     const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    useEffect(() => {
+    // Cada vez que abre, a busca começa do zero.
+    const [wasOpen, setWasOpen] = useState(open);
+    if (open !== wasOpen) {
+        setWasOpen(open);
         if (open) {
             setQuery("");
             setResults([]);
             setSelected(0);
-            setTimeout(() => inputRef.current?.focus(), 50);
         }
+    }
+
+    useEffect(() => {
+        if (!open) return;
+        const timer = setTimeout(() => inputRef.current?.focus(), 50);
+        return () => clearTimeout(timer);
     }, [open]);
 
     const search = useCallback(async (q: string) => {

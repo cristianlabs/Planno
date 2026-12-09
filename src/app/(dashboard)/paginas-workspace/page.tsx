@@ -10,12 +10,6 @@ export default async function PaginasWorkspacePage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  const memberships = await prisma.workspaceMember.findMany({
-    where: { userId: session.user.id },
-    include: { workspace: { select: { id: true, name: true, icon: true } } },
-    orderBy: { joinedAt: "asc" },
-  });
-
   const workspaceId = await getCurrentWorkspaceId(session.user.id);
   if (!workspaceId) redirect("/inicio");
 
@@ -51,7 +45,6 @@ export default async function PaginasWorkspacePage() {
 
   return (
     <PaginasAreaClient
-      workspaces={memberships.map((m) => ({ ...m.workspace, role: m.role }))}
       currentWorkspaceId={workspaceId}
       workspacePages={workspacePages.map((p) => ({
         id: p.id, title: p.title, icon: p.icon, favorite: p.favorites.length > 0,
