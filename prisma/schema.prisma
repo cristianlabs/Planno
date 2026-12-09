@@ -262,6 +262,8 @@ model Notification {
     type      String
     read      Boolean  @default(false)
     data      Json
+    /// Para avisos que não podem se repetir, como o de prazo de um card numa data.
+    key       String?  @unique
     createdAt DateTime @default(now()) @map("created_at")
 
     @@index([userId, createdAt])

@@ -1,11 +1,15 @@
 import { z } from "zod";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { createDueReminders } from "@/lib/due-reminders";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
   const session = await auth();
   if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
+
+  // Se os avisos de prazo falharem, o sino continua mostrando os outros.
+  await createDueReminders(session.user.id).catch((e) => console.error("Falha ao criar avisos de prazo:", e));
 
   const notifications = await prisma.notification.findMany({
     where: { userId: session.user.id },

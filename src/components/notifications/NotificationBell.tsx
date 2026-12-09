@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Bell } from "lucide-react";
+import { Bell, CalendarClock } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { Popover } from "@/components/ui/Popover";
+import { localDate } from "@/lib/cards";
 
 interface Notif {
   id: string;
@@ -16,12 +17,22 @@ interface Notif {
     pageTitle?: string;
     authorName?: string;
     body?: string;
+    /** Prazo do card, nos avisos de prazo. */
+    due?: string;
   };
   createdAt: string;
 }
 
 const POLL_EVERY = 60_000;
 const IDLE_AFTER = 5 * 60_000;
+
+/** "vence hoje", "vence amanhã" ou "venceu em 03/12", contado a partir de hoje. */
+function dueText(due: string) {
+  if (due === localDate()) return "vence hoje";
+  if (due === localDate(1)) return "vence amanhã";
+  if (due > localDate()) return `vence em ${due.split("-").reverse().slice(0, 2).join("/")}`;
+  return `venceu em ${due.split("-").reverse().slice(0, 2).join("/")}`;
+}
 
 export function NotificationBell() {
   const [notifs, setNotifs] = useState<Notif[]>([]);
@@ -118,18 +129,50 @@ export function NotificationBell() {
                     !n.read && "bg-blue-50 dark:bg-blue-950/30"
                   )}
                 >
-                  <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900">
-                    <Bell className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-neutral-700 dark:text-neutral-300">
-                      <span className="font-medium">{n.data.authorName}</span> {n.type === "ASSIGNED" ? "atribuiu um card a você" : "mencionou você"}
-                      {n.data.pageTitle && (
-                        <> em <Link href={n.data.pageId ? `/paginas/${n.data.pageId}${n.data.rowId ? `?card=${n.data.rowId}` : ""}` : "#"} onClick={() => { markRead(n.id); setOpen(false); }} className="font-medium text-blue-600 hover:underline">{n.data.pageTitle}</Link></>
+                  {n.type === "DUE" && n.data.due ? (
+                    <div
+                      className={clsx(
+                        "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
+                        n.data.due < localDate() ? "bg-red-100 dark:bg-red-900" : "bg-amber-100 dark:bg-amber-900"
                       )}
-                    </p>
-                    {n.data.body && (
-                      <p className="mt-0.5 truncate text-xs text-neutral-400">&ldquo;{n.data.body}&rdquo;</p>
+                    >
+                      <CalendarClock
+                        className={clsx(
+                          "h-3 w-3",
+                          n.data.due < localDate() ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"
+                        )}
+                      />
+                    </div>
+                  ) : (
+                    <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900">
+                      <Bell className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    {n.type === "DUE" && n.data.due ? (
+                      <p className="text-xs text-neutral-700 dark:text-neutral-300">
+                        <Link
+                          href={`/paginas/${n.data.pageId}?card=${n.data.rowId}`}
+                          onClick={() => { markRead(n.id); setOpen(false); }}
+                          className="font-medium text-blue-600 hover:underline"
+                        >
+                          {n.data.body}
+                        </Link>{" "}
+                        {dueText(n.data.due)}
+                        {n.data.pageTitle && <span className="text-neutral-400"> · {n.data.pageTitle}</span>}
+                      </p>
+                    ) : (
+                      <>
+                        <p className="text-xs text-neutral-700 dark:text-neutral-300">
+                          <span className="font-medium">{n.data.authorName}</span> {n.type === "ASSIGNED" ? "atribuiu um card a você" : "mencionou você"}
+                          {n.data.pageTitle && (
+                            <> em <Link href={n.data.pageId ? `/paginas/${n.data.pageId}${n.data.rowId ? `?card=${n.data.rowId}` : ""}` : "#"} onClick={() => { markRead(n.id); setOpen(false); }} className="font-medium text-blue-600 hover:underline">{n.data.pageTitle}</Link></>
+                          )}
+                        </p>
+                        {n.data.body && (
+                          <p className="mt-0.5 truncate text-xs text-neutral-400">&ldquo;{n.data.body}&rdquo;</p>
+                        )}
+                      </>
                     )}
                     <p className="mt-1 text-[10px] text-neutral-400">{formatDate(n.createdAt)}</p>
                   </div>

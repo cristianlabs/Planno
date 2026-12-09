@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 import { clsx } from "clsx";
 import { CheckSquare } from "lucide-react";
 import { auth } from "@/lib/auth";
-import { cardDueDate, cardStatus, cellValue, isDoneColumn, localDate } from "@/lib/cards";
-import { prisma } from "@/lib/prisma";
+import { localDate } from "@/lib/cards";
+import { openTasks } from "@/lib/tasks";
 import { getCurrentWorkspaceId } from "@/lib/workspace";
-import { SELECT_COLOR_CLASSES, type DbProperty } from "@/types/database";
+import { SELECT_COLOR_CLASSES } from "@/types/database";
 
 export const metadata = { title: "Minhas tarefas — Litto Planno" };
 
@@ -17,31 +17,7 @@ export default async function TarefasPage() {
   const workspaceId = await getCurrentWorkspaceId(session.user.id);
   if (!workspaceId) redirect("/inicio");
 
-  const rows = await prisma.databaseRow.findMany({
-    where: {
-      database: { page: { workspaceId, deleted: false, archived: false } },
-      values: { some: { property: { type: "PERSON" }, value: { array_contains: [session.user.id] } } },
-    },
-    include: {
-      values: true,
-      database: { include: { page: { select: { id: true, title: true } }, properties: { orderBy: { order: "asc" } } } },
-    },
-    orderBy: [{ databaseId: "asc" }, { order: "asc" }],
-  });
-
-  const tasks = rows
-    .map((row) => {
-      const properties = row.database.properties as DbProperty[];
-      const title = cellValue(row, properties.find((p) => p.type === "TITLE")?.id ?? "");
-      return {
-        id: row.id,
-        title: title ? String(title) : "Sem título",
-        page: row.database.page,
-        status: cardStatus(row, properties),
-        due: cardDueDate(row, properties),
-      };
-    })
-    .filter((task) => !task.status || !isDoneColumn(task.status))
+  const tasks = (await openTasks(session.user.id, workspaceId))
     .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 
   const today = localDate();

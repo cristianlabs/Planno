@@ -49,10 +49,10 @@ export async function PUT(req: Request, { params }: Ctx) {
                 create: { rowId, propertyId, value: people },
                 update: { value: people },
             }),
-            // Quem deixou de ser responsável não precisa mais do aviso.
+            // Quem deixou de ser responsável não precisa mais dos avisos do card.
             prisma.notification.deleteMany({
                 where: {
-                    type: "ASSIGNED",
+                    type: { in: ["ASSIGNED", "DUE"] },
                     userId: { in: before.filter((id) => !people.includes(id)) },
                     data: { path: ["rowId"], equals: rowId },
                 },
