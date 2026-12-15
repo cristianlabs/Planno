@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { CalendarView } from "@/components/calendar/CalendarView";
 
 /** `?mes=2026-12&evento=…` abre o mês e o evento, vindos do lembrete no sino. */
-export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ mes?: string; evento?: string }> }) {
-  const { mes, evento } = await searchParams;
+export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ mes?: string; evento?: string; inicio?: string }> }) {
+  const { mes, evento, inicio } = await searchParams;
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
@@ -35,7 +35,8 @@ export default async function CalendarioPage({ searchParams }: { searchParams: P
         canModerate={membership.role === "OWNER" || membership.role === "ADMIN"}
         initialMonth={mes}
         openEventId={evento}
-        key={`${mes}-${evento}`}
+        openEventStart={inicio}
+        key={`${mes}-${evento}-${inicio}`}
       />
     </div>
   );

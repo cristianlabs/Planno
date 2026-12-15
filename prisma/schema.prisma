@@ -382,6 +382,12 @@ model CalendarEvent {
     remindMinutes  Int?    @map("remind_minutes")
     /// O lembrete vai para todos os membros do workspace, e não só para quem criou o evento.
     remindEveryone Boolean @default(false) @map("remind_everyone")
+    /// Repetição: DAILY, WEEKLY, MONTHLY ou YEARLY, contada a partir de startAt. null: não repete.
+    repeat      String?
+    /// Último dia em que ainda pode haver repetição. null: repete sem fim.
+    repeatUntil DateTime? @map("repeat_until")
+    /// Início das repetições excluídas uma a uma ("excluir só este dia").
+    skipDates   DateTime[] @default([]) @map("skip_dates")
     workspaceId String    @map("workspace_id")
     workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
     pageId      String?   @map("page_id")
@@ -392,6 +398,7 @@ model CalendarEvent {
     updatedAt   DateTime  @updatedAt @map("updated_at")
 
     @@index([workspaceId, startAt])
+    @@index([workspaceId, repeat])
     @@index([pageId])
     @@map("calendar_events")
 }

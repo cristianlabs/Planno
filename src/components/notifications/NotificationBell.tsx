@@ -58,7 +58,8 @@ function eventText(startAt: string, allDay: boolean) {
 /** O lembrete leva ao evento no Calendário, já no mês certo. */
 function eventHref(eventId: string, startAt: string) {
   const d = new Date(startAt);
-  return `/calendario?mes=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}&evento=${eventId}`;
+  // `inicio` escolhe a repetição certa quando o evento se repete no mês.
+  return `/calendario?mes=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}&evento=${eventId}&inicio=${encodeURIComponent(startAt)}`;
 }
 
 export function NotificationBell() {

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { occurrences } from "@/lib/recurrence";
 
 /** O maior lembrete oferecido na tela: uma semana antes. */
 export const MAX_REMIND_MINUTES = 7 * 24 * 60;
@@ -13,21 +14,36 @@ const DEFAULT_DURATION_MS = 60 * 60_000;
  * Quem abre o app depois de o evento terminar não recebe mais o lembrete.
  */
 export async function createEventReminders(userId: string, now = new Date()) {
+    const windowStart = new Date(now.getTime() - 24 * 60 * 60_000);
+    const windowEnd = new Date(now.getTime() + MAX_REMIND_MINUTES * 60_000);
     const events = await prisma.calendarEvent.findMany({
         where: {
             remindMinutes: { not: null },
             workspace: { members: { some: { userId } } },
-            OR: [{ createdById: userId }, { remindEveryone: true }],
-            startAt: { gte: new Date(now.getTime() - 24 * 60 * 60_000), lte: new Date(now.getTime() + MAX_REMIND_MINUTES * 60_000) },
+            AND: [
+                { OR: [{ createdById: userId }, { remindEveryone: true }] },
+                // Os que começam em breve, e os que se repetem desde antes e ainda não acabaram.
+                {
+                    OR: [
+                        { startAt: { gte: windowStart, lte: windowEnd } },
+                        { repeat: { not: null }, startAt: { lte: windowEnd }, OR: [{ repeatUntil: null }, { repeatUntil: { gte: windowStart } }] },
+                    ],
+                },
+            ],
         },
         include: { page: { select: { id: true, title: true, deleted: true } } },
     });
 
-    const due = events.filter((e) => {
-        const remindAt = e.startAt.getTime() - e.remindMinutes! * 60_000;
-        const endsAt = e.endAt?.getTime() ?? e.startAt.getTime() + DEFAULT_DURATION_MS;
-        return remindAt <= now.getTime() && now.getTime() < endsAt;
-    });
+    // Cada vez que o evento acontece na janela conta como um lembrete à parte.
+    const due = events.flatMap((e) =>
+        occurrences(e, windowStart, windowEnd)
+            .filter((o) => {
+                const remindAt = o.startAt.getTime() - e.remindMinutes! * 60_000;
+                const endsAt = o.endAt?.getTime() ?? o.startAt.getTime() + DEFAULT_DURATION_MS;
+                return remindAt <= now.getTime() && now.getTime() < endsAt;
+            })
+            .map((o) => ({ ...e, startAt: o.startAt }))
+    );
     if (due.length === 0) return;
 
     await prisma.notification.createMany({
@@ -51,7 +67,18 @@ export async function createEventReminders(userId: string, now = new Date()) {
     });
 }
 
-/** Lembretes já enviados de um evento que mudou de horário ou foi excluído deixam de valer. */
-export function clearEventReminders(eventId: string) {
-    return prisma.notification.deleteMany({ where: { type: "EVENT", data: { path: ["eventId"], equals: eventId } } });
+/**
+ * Lembretes já enviados de um evento que mudou de horário ou foi excluído deixam de valer. Com
+ * `startAt`, só os daquela repetição.
+ */
+export function clearEventReminders(eventId: string, startAt?: Date) {
+    return prisma.notification.deleteMany({
+        where: {
+            type: "EVENT",
+            AND: [
+                { data: { path: ["eventId"], equals: eventId } },
+                ...(startAt ? [{ data: { path: ["startAt"], equals: startAt.toISOString() } }] : []),
+            ],
+        },
+    });
 }

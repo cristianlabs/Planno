@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REPEATS } from "@/lib/recurrence";
 
 export const EVENT_COLORS = ["blue", "green", "red", "yellow", "purple", "pink", "orange"] as const;
 
@@ -18,6 +19,10 @@ const eventFields = {
     /** Minutos antes do início para avisar no sino; null desliga. Até uma semana. */
     remindMinutes: z.number().int().min(0).max(7 * 24 * 60).nullish(),
     remindEveryone: z.boolean().optional(),
+    /** Repetição; null: não repete. */
+    repeat: z.enum(REPEATS).nullish(),
+    /** Até quando repete; null: sem fim. */
+    repeatUntil: date.nullish(),
 };
 
 /** Página do mesmo workspace à qual o evento fica ligado. null desliga. */
@@ -29,7 +34,16 @@ export const createEventSchema = z.object({
     pageId,
 });
 
-export const updateEventSchema = z.object({ ...eventFields, pageId }).partial();
+export const updateEventSchema = z
+    .object({
+        ...eventFields,
+        pageId,
+        /** Exclui só a repetição que começa nesse instante, e mantém as outras. */
+        skipOccurrence: date,
+    })
+    .partial();
+
+export const REPEAT_ENDS_BEFORE_START = "A repetição termina antes do início do evento";
 
 /** Período pedido pela tela do calendário. */
 export const eventRangeSchema = z.object({ from: date, to: date });

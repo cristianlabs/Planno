@@ -1,8 +1,8 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
-import { eventInclude, linkablePage, serializeEvent } from "@/lib/calendar";
+import { eventInclude, expandEvent, linkablePage, serializeEvent } from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
-import { createEventSchema, eventRangeSchema } from "@/lib/validations/calendar";
+import { createEventSchema, eventRangeSchema, REPEAT_ENDS_BEFORE_START } from "@/lib/validations/calendar";
 
 export async function GET(req: Request) {
     const session = await auth();
@@ -23,17 +23,31 @@ export async function GET(req: Request) {
     });
     if (!member) return Response.json({ error: "Não autorizado" }, { status: 403 });
 
+    if (!range?.success) {
+        const events = await prisma.calendarEvent.findMany({
+            where: { workspaceId, ...(pageId ? { pageId } : {}) },
+            include: eventInclude,
+            orderBy: { startAt: "asc" },
+        });
+        return Response.json(events.map(serializeEvent));
+    }
+
+    // No período: os eventos que começam nele, e os que se repetem desde antes e ainda não acabaram.
+    const { from: start, to: end } = range.data;
     const events = await prisma.calendarEvent.findMany({
         where: {
             workspaceId,
             ...(pageId ? { pageId } : {}),
-            ...(range?.success ? { startAt: { gte: range.data.from, lte: range.data.to } } : {}),
+            OR: [
+                { startAt: { gte: start, lte: end } },
+                { repeat: { not: null }, startAt: { lte: end }, OR: [{ repeatUntil: null }, { repeatUntil: { gte: start } }] },
+            ],
         },
         include: eventInclude,
-        orderBy: { startAt: "asc" },
     });
-
-    return Response.json(events.map(serializeEvent));
+    const items = events.flatMap((e) => expandEvent(e, start, end));
+    items.sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+    return Response.json(items);
 }
 
 export async function POST(req: Request) {
@@ -42,7 +56,8 @@ export async function POST(req: Request) {
 
     const body = await readBody(req, createEventSchema);
     if (body.error) return body.error;
-    const { workspaceId, pageId, title, description, startAt, endAt, allDay, color, remindMinutes, remindEveryone } = body.data;
+    const { workspaceId, pageId, title, description, startAt, endAt, allDay, color, remindMinutes, remindEveryone, repeat, repeatUntil } = body.data;
+    if (repeat && repeatUntil && repeatUntil < startAt) return Response.json({ error: REPEAT_ENDS_BEFORE_START }, { status: 422 });
 
     const member = await prisma.workspaceMember.findUnique({
         where: { workspaceId_userId: { workspaceId, userId: session.user.id } },
@@ -63,6 +78,8 @@ export async function POST(req: Request) {
             color: color ?? "blue",
             remindMinutes: remindMinutes ?? null,
             remindEveryone: remindEveryone ?? false,
+            repeat: repeat ?? null,
+            repeatUntil: repeat ? (repeatUntil ?? null) : null,
             workspaceId,
             pageId: pageId || null,
             createdById: session.user.id,

@@ -3,7 +3,8 @@ import { auth } from "@/lib/auth";
 import { eventInclude, linkablePage, serializeEvent } from "@/lib/calendar";
 import { clearEventReminders } from "@/lib/event-reminders";
 import { prisma } from "@/lib/prisma";
-import { updateEventSchema } from "@/lib/validations/calendar";
+import { isOccurrence } from "@/lib/recurrence";
+import { REPEAT_ENDS_BEFORE_START, updateEventSchema } from "@/lib/validations/calendar";
 
 export async function PATCH(
     req: Request,
@@ -26,14 +27,43 @@ export async function PATCH(
 
     const body = await readBody(req, updateEventSchema);
     if (body.error) return body.error;
-    const { endAt, pageId, ...data } = body.data;
+    const { endAt, pageId, skipOccurrence, ...data } = body.data;
     if (pageId && !(await linkablePage(pageId, event.workspaceId))) {
         return Response.json({ error: "Página não encontrada" }, { status: 404 });
     }
 
+    // "Excluir só este dia": a repetição some, e o lembrete dela também.
+    if (skipOccurrence) {
+        if (!event.repeat || !isOccurrence(event, skipOccurrence)) {
+            return Response.json({ error: "Esse dia não é uma repetição do evento" }, { status: 404 });
+        }
+        const updated = await prisma.calendarEvent.update({
+            where: { id: eventId },
+            data: { skipDates: { push: skipOccurrence } },
+            include: eventInclude,
+        });
+        await clearEventReminders(eventId, skipOccurrence);
+        return Response.json(serializeEvent(updated));
+    }
+
+    const startAt = data.startAt ?? event.startAt;
+    const repeat = data.repeat === undefined ? event.repeat : data.repeat;
+    const repeatUntil = data.repeatUntil === undefined ? event.repeatUntil : data.repeatUntil;
+    if (repeat && repeatUntil && repeatUntil < startAt) return Response.json({ error: REPEAT_ENDS_BEFORE_START }, { status: 422 });
+
+    // O evento mudou de horário: os dias excluídos andam junto, para continuarem os mesmos.
+    const shift = startAt.getTime() - event.startAt.getTime();
+    const skipDates = shift && event.skipDates.length ? event.skipDates.map((d) => new Date(d.getTime() + shift)) : undefined;
+
     const updated = await prisma.calendarEvent.update({
         where: { id: eventId },
-        data: { ...data, ...(endAt !== undefined && { endAt }), ...(pageId !== undefined && { pageId }) },
+        data: {
+            ...data,
+            ...(endAt !== undefined && { endAt }),
+            ...(pageId !== undefined && { pageId }),
+            ...(!repeat && { repeatUntil: null, skipDates: [] }),
+            ...(repeat && skipDates && { skipDates }),
+        },
         include: eventInclude,
     });
 
@@ -41,7 +71,9 @@ export async function PATCH(
     const remindChanged =
         updated.startAt.getTime() !== event.startAt.getTime() ||
         updated.remindMinutes !== event.remindMinutes ||
-        updated.remindEveryone !== event.remindEveryone;
+        updated.remindEveryone !== event.remindEveryone ||
+        updated.repeat !== event.repeat ||
+        updated.repeatUntil?.getTime() !== event.repeatUntil?.getTime();
     if (remindChanged) await clearEventReminders(eventId);
 
     return Response.json(serializeEvent(updated));

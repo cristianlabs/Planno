@@ -3,7 +3,7 @@
 import { useState, useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Plus, X, Trash2, FileText, ArrowUpRight, SquareCheck, Square } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, X, Trash2, FileText, ArrowUpRight, SquareCheck, Square, Repeat } from "lucide-react";
 import { clsx } from "clsx";
 import { DAY_NAMES, DayCell, MONTH_NAMES, dayKey, detectDay, monthCells, pad, useCalendarSensors, useChipDrag } from "./calendar-dnd";
 
@@ -25,6 +25,11 @@ interface CalendarEvent {
     page: LinkedPage | null;
     remindMinutes: number | null;
     remindEveryone: boolean;
+    repeat: string | null;
+    repeatUntil: string | null;
+    /** Nas repetições: o início desta vez (igual a startAt) e o do evento original. */
+    occurrence?: string | null;
+    seriesStartAt?: string;
 }
 
 /** Card de um quadro com prazo no mês. Abre o card no quadro. */
@@ -74,6 +79,8 @@ interface CalendarViewProps {
     /** Mês aberto de início, "2026-12", e evento a abrir quando carregar: vindos do lembrete no sino. */
     initialMonth?: string;
     openEventId?: string;
+    /** Início da repetição a abrir, quando o evento se repete. */
+    openEventStart?: string;
 }
 
 interface EventForm {
@@ -88,6 +95,25 @@ interface EventForm {
     /** Minutos antes do início para avisar no sino; vazio é sem lembrete. */
     remind: string;
     remindEveryone: boolean;
+    /** "" não repete; senão DAILY, WEEKLY, MONTHLY ou YEARLY. */
+    repeat: string;
+    /** Último dia da repetição, "2027-03-31"; vazio é sem fim. */
+    repeatUntil: string;
+}
+
+const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/** As opções de repetição dizem o dia, tirado do início do evento: "Toda semana (quinta)". */
+function repeatOptions(startAt: string) {
+    const d = startAt ? new Date(startAt) : null;
+    const valid = d && !Number.isNaN(d.getTime());
+    return [
+        { value: "", label: "Não repete" },
+        { value: "DAILY", label: "Todo dia" },
+        { value: "WEEKLY", label: valid ? `Toda semana (${WEEKDAYS[d.getDay()]})` : "Toda semana" },
+        { value: "MONTHLY", label: valid ? `Todo mês (dia ${d.getDate()})` : "Todo mês" },
+        { value: "YEARLY", label: valid ? `Todo ano (${pad(d.getDate())}/${pad(d.getMonth() + 1)})` : "Todo ano" },
+    ];
 }
 
 const REMIND_OPTIONS = [
@@ -109,6 +135,8 @@ const EMPTY_FORM: EventForm = {
     pageId: "",
     remind: "30",
     remindEveryone: false,
+    repeat: "",
+    repeatUntil: "",
 };
 
 const pageLabel = (p: LinkedPage) => `${p.icon ? `${p.icon} ` : ""}${p.title || "Sem título"}`;
@@ -130,13 +158,16 @@ function shiftDays(iso: string, days: number) {
     return d.toISOString();
 }
 
-export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canModerate = false, initialMonth, openEventId }: CalendarViewProps) {
+export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canModerate = false, initialMonth, openEventId, openEventStart }: CalendarViewProps) {
     const start = /^\d{4}-\d{2}$/.test(initialMonth ?? "") ? initialMonth!.split("-").map(Number) : null;
     const [year, setYear] = useState(() => start?.[0] ?? new Date().getFullYear());
     const [month, setMonth] = useState(() => (start ? start[1] - 1 : new Date().getMonth()));
     /** O evento do lembrete abre uma vez só, e não de novo a cada mês carregado. */
     const pendingOpen = useRef(openEventId);
+    const pendingStart = useRef(openEventStart);
     const [events, setEvents] = useState<CalendarEvent[]>([]);
+    /** Muda para buscar o mês de novo: depois de salvar um evento que se repete, todas as vezes mudam. */
+    const [version, setVersion] = useState(0);
     const [showForm, setShowForm] = useState(false);
     const [form, setForm] = useState<EventForm>(EMPTY_FORM);
     const [activeEvent, setActiveEvent] = useState<CalendarEvent | null>(null);
@@ -155,7 +186,8 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
     const sensors = useCalendarSensors();
     const dndId = useId();
 
-    const canDragEvent = (ev: CalendarEvent) => canEdit && (ev.createdBy.id === currentUserId || canModerate);
+    // As repetições não são arrastadas: mudar um dia só mudaria todos. Para mudar, abra o evento.
+    const canDragEvent = (ev: CalendarEvent) => canEdit && !ev.repeat && (ev.createdBy.id === currentUserId || canModerate);
 
     function onDragStart({ active }: DragStartEvent) {
         setNotice(null);
@@ -242,7 +274,11 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
             .then((data: CalendarEvent[] | null) => {
                 if (!data || stale) return;
                 setEvents(data);
-                const toOpen = pendingOpen.current && data.find((e) => e.id === pendingOpen.current);
+                const wanted = pendingStart.current;
+                const sameStart = (e: CalendarEvent) => !wanted || new Date(e.startAt).getTime() === new Date(wanted).getTime();
+                const toOpen =
+                    pendingOpen.current &&
+                    (data.find((e) => e.id === pendingOpen.current && sameStart(e)) ?? data.find((e) => e.id === pendingOpen.current));
                 if (toOpen) {
                     pendingOpen.current = undefined;
                     openEditEvent(toOpen);
@@ -250,7 +286,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
             })
             .catch(() => {});
         return () => { stale = true; };
-    }, [workspaceId, pageId, year, month]);
+    }, [workspaceId, pageId, year, month, version]);
 
     function prevMonth() {
         if (month === 0) { setMonth(11); setYear((y) => y - 1); }
@@ -285,6 +321,8 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
             pageId: e.page?.id ?? "",
             remind: e.remindMinutes === null || e.remindMinutes === undefined ? "" : String(e.remindMinutes),
             remindEveryone: e.remindEveryone ?? false,
+            repeat: e.repeat ?? "",
+            repeatUntil: e.repeatUntil ? toLocal(e.repeatUntil).slice(0, 10) : "",
         });
         setActiveEvent(e);
         setError(null);
@@ -300,8 +338,25 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
             startAt: new Date(form.startAt).toISOString(),
             endAt: form.endAt ? new Date(form.endAt).toISOString() : null,
         };
-        const { remind, ...fields } = form;
-        const body = { ...fields, ...dates, pageId: form.pageId || null, remindMinutes: remind === "" ? null : Number(remind) };
+        // Numa repetição, o formulário mostra esta vez. A mudança de horário vale para todas: o início do
+        // evento original anda o mesmo tanto.
+        if (activeEvent?.occurrence && activeEvent.seriesStartAt) {
+            const shift = new Date(dates.startAt).getTime() - new Date(activeEvent.occurrence).getTime();
+            const seriesStart = new Date(new Date(activeEvent.seriesStartAt).getTime() + shift);
+            const duration = dates.endAt ? new Date(dates.endAt).getTime() - new Date(dates.startAt).getTime() : null;
+            dates.startAt = seriesStart.toISOString();
+            dates.endAt = duration === null ? null : new Date(seriesStart.getTime() + duration).toISOString();
+        }
+        const { remind, repeat, repeatUntil, ...fields } = form;
+        const body = {
+            ...fields,
+            ...dates,
+            pageId: form.pageId || null,
+            remindMinutes: remind === "" ? null : Number(remind),
+            repeat: repeat || null,
+            // Até o fim do último dia, no horário de quem escolheu.
+            repeatUntil: repeat && repeatUntil ? new Date(`${repeatUntil}T23:59:59.999`).toISOString() : null,
+        };
         // No calendário de uma página, um evento ligado a outra página sai da lista.
         const belongsHere = (ev: CalendarEvent) => !pageId || ev.page?.id === pageId;
         try {
@@ -322,7 +377,9 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                 return;
             }
             const ev: CalendarEvent = await res.json();
-            setEvents((prev) => {
+            // Evento que repete (ou deixou de repetir) muda vários dias: busca o mês de novo.
+            if (ev.repeat || activeEvent?.repeat) setVersion((v) => v + 1);
+            else setEvents((prev) => {
                 const rest = prev.filter((e) => e.id !== ev.id);
                 return belongsHere(ev) ? [...rest, ev] : rest;
             });
@@ -337,6 +394,20 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
     async function deleteEvent(id: string) {
         const res = await fetch(`/api/calendar/events/${id}`, { method: "DELETE" });
         if (res.ok) { setEvents((prev) => prev.filter((e) => e.id !== id)); setShowForm(false); setActiveEvent(null); }
+        else setError("Não foi possível excluir o evento.");
+    }
+
+    /** Tira só esta vez de um evento que se repete; as outras continuam. */
+    async function skipOccurrence(ev: CalendarEvent) {
+        const res = await fetch(`/api/calendar/events/${ev.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ skipOccurrence: ev.occurrence }),
+        });
+        if (!res.ok) { setError("Não foi possível excluir este dia."); return; }
+        setEvents((prev) => prev.filter((e) => !(e.id === ev.id && e.startAt === ev.startAt)));
+        setShowForm(false);
+        setActiveEvent(null);
     }
 
     // Build calendar grid
@@ -445,7 +516,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                                 <div className="flex flex-col gap-0.5">
                                     {dayEvents.slice(0, 3).map((ev) => (
                                         <EventChip
-                                            key={ev.id}
+                                            key={`${ev.id}:${ev.startAt}`}
                                             ev={ev}
                                             draggable={canDragEvent(ev)}
                                             showPageIcon={!pageId}
@@ -539,6 +610,46 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                                         className="w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
                                     />
                                 </div>
+                            </div>
+
+                            {/* Repetição */}
+                            <div>
+                                <label htmlFor="event-repeat" className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                                    Repetir
+                                </label>
+                                <div className="flex flex-wrap gap-2">
+                                    <select
+                                        id="event-repeat"
+                                        value={form.repeat}
+                                        disabled={!canEdit}
+                                        onChange={(e) => setForm((f) => ({ ...f, repeat: e.target.value }))}
+                                        className="min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+                                    >
+                                        {repeatOptions(form.startAt).map((o) => (
+                                            <option key={o.value} value={o.value}>{o.label}</option>
+                                        ))}
+                                    </select>
+                                    {form.repeat && (
+                                        <label className="flex items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-400">
+                                            até
+                                            <input
+                                                type="date"
+                                                aria-label="Repetir até"
+                                                value={form.repeatUntil}
+                                                min={form.startAt.slice(0, 10)}
+                                                disabled={!canEdit}
+                                                onChange={(e) => setForm((f) => ({ ...f, repeatUntil: e.target.value }))}
+                                                className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+                                            />
+                                        </label>
+                                    )}
+                                </div>
+                                {form.repeat && (
+                                    <p className="mt-1 text-xs text-neutral-400">
+                                        {form.repeatUntil ? "" : "Sem data final, repete sempre. "}
+                                        {activeEvent?.occurrence && "As mudanças valem para todas as repetições."}
+                                    </p>
+                                )}
                             </div>
 
                             {/* Lembrete no sino */}
@@ -636,13 +747,31 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                         {error && <p role="alert" className="px-5 pb-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
                         <div className="flex items-center justify-between border-t border-neutral-100 px-5 py-4 dark:border-neutral-800">
                             {activeEvent && (activeEvent.createdBy.id === currentUserId) && (
-                                <button
-                                    onClick={() => deleteEvent(activeEvent.id)}
-                                    className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
-                                >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    Excluir
-                                </button>
+                                activeEvent.occurrence ? (
+                                    <div className="flex flex-col items-start">
+                                        <button
+                                            onClick={() => skipOccurrence(activeEvent)}
+                                            className="flex items-center gap-1.5 rounded-lg px-3 py-1 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                            Excluir este dia
+                                        </button>
+                                        <button
+                                            onClick={() => deleteEvent(activeEvent.id)}
+                                            className="rounded-lg px-3 py-1 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                        >
+                                            Excluir todas as repetições
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <button
+                                        onClick={() => deleteEvent(activeEvent.id)}
+                                        className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Excluir
+                                    </button>
+                                )
                             )}
                             <div className="ml-auto flex gap-2">
                                 <button
@@ -682,6 +811,7 @@ function EventChip({ ev, draggable, showPageIcon, onOpen }: { ev: CalendarEvent;
             {ev.page && showPageIcon && (
                 <FileText className="mr-0.5 inline h-3 w-3 -translate-y-px opacity-70" aria-label="Ligado a uma página" />
             )}
+            {ev.repeat && <Repeat className="mr-0.5 inline h-3 w-3 -translate-y-px opacity-70" aria-label="Repete" />}
             {!ev.allDay && <span className="mr-1 hidden opacity-70 sm:inline">{timeOf(ev.startAt)}</span>}
             {ev.title}
         </button>
