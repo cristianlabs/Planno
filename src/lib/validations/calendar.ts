@@ -17,13 +17,16 @@ const eventFields = {
     color: z.enum(EVENT_COLORS).optional(),
 };
 
+/** Página do mesmo workspace à qual o evento fica ligado. null desliga. */
+const pageId = z.string().min(1).nullish();
+
 export const createEventSchema = z.object({
     ...eventFields,
     workspaceId: z.string().min(1, "workspaceId obrigatório"),
-    pageId: z.string().nullish(),
+    pageId,
 });
 
-export const updateEventSchema = z.object(eventFields).partial();
+export const updateEventSchema = z.object({ ...eventFields, pageId }).partial();
 
 /** Período pedido pela tela do calendário. */
 export const eventRangeSchema = z.object({ from: date, to: date });

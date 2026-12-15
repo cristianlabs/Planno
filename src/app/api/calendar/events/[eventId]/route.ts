@@ -1,5 +1,6 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { eventInclude, linkablePage, serializeEvent } from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
 import { updateEventSchema } from "@/lib/validations/calendar";
 
@@ -24,15 +25,18 @@ export async function PATCH(
 
     const body = await readBody(req, updateEventSchema);
     if (body.error) return body.error;
-    const { endAt, ...data } = body.data;
+    const { endAt, pageId, ...data } = body.data;
+    if (pageId && !(await linkablePage(pageId, event.workspaceId))) {
+        return Response.json({ error: "Página não encontrada" }, { status: 404 });
+    }
 
     const updated = await prisma.calendarEvent.update({
         where: { id: eventId },
-        data: { ...data, ...(endAt !== undefined && { endAt }) },
-        include: { createdBy: { select: { id: true, name: true } } },
+        data: { ...data, ...(endAt !== undefined && { endAt }), ...(pageId !== undefined && { pageId }) },
+        include: eventInclude,
     });
 
-    return Response.json(updated);
+    return Response.json(serializeEvent(updated));
 }
 
 export async function DELETE(

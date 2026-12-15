@@ -27,6 +27,8 @@ interface PageEditorProps {
         favorite: boolean;
         archived: boolean;
         isDatabase: boolean;
+        /** Eventos do calendário ligados a esta página. Com algum, o calendário da página já abre visível. */
+        eventCount?: number;
     };
     canEdit: boolean;
     role: string;
@@ -47,7 +49,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
     const [db, setDb] = useState<DatabaseData | null>(database);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [showMoreMenu, setShowMoreMenu] = useState(false);
-    const [showPageCalendar, setShowPageCalendar] = useState(false);
+    const [showPageCalendar, setShowPageCalendar] = useState((initialPage.eventCount ?? 0) > 0);
     const titleRef = useRef<HTMLDivElement>(null);
     const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     /** Título digitado que ainda espera a pausa de digitação para ser salvo. */
@@ -319,6 +321,9 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                         <CalendarDays className="h-5 w-5 text-blue-600" />
                         <h3 className="font-semibold text-neutral-800 dark:text-neutral-200">Calendário desta página</h3>
                     </div>
+                    <p className="-mt-2 mb-4 text-sm text-neutral-500">
+                        Os eventos criados aqui ficam ligados a esta página e aparecem também no Calendário do workspace.
+                    </p>
                     <CalendarView
                         workspaceId={workspaceId}
                         pageId={page.id}

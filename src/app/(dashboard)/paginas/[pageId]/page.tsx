@@ -19,6 +19,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
       database: { select: { id: true, pageId: true, ...databaseContent } },
       favorites: { where: { userId: session.user.id } },
       blocks: { where: { type: "TEXT" }, orderBy: { order: "asc" }, take: 1 },
+      _count: { select: { calendarEvents: true } },
     },
   });
 
@@ -46,6 +47,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
           favorite: page.favorites.length > 0,
           archived: page.archived,
           isDatabase: page.isDatabase,
+          eventCount: page._count.calendarEvents,
         }}
         canEdit={canEdit}
         role={member.role}

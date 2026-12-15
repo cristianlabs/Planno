@@ -1,8 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { ChevronLeft, ChevronRight, Plus, X, Trash2 } from "lucide-react";
+import { useState, useEffect, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, Plus, X, Trash2, FileText, ArrowUpRight, SquareCheck, Square } from "lucide-react";
 import { clsx } from "clsx";
+
+interface LinkedPage {
+    id: string;
+    title: string;
+    icon?: string | null;
+}
 
 interface CalendarEvent {
     id: string;
@@ -13,7 +20,33 @@ interface CalendarEvent {
     allDay: boolean;
     color: string;
     createdBy: { id: string; name: string };
+    page: LinkedPage | null;
 }
+
+/** Card de um quadro com prazo no mês. Abre o card no quadro. */
+interface CalendarCard {
+    id: string;
+    title: string;
+    due: string;
+    done: boolean;
+    page: LinkedPage;
+}
+
+/** A escolha de mostrar ou não os cards fica guardada neste navegador, e vale em todos os calendários abertos. */
+const SHOW_CARDS_KEY = "calendar:showCards";
+const showCardsListeners = new Set<() => void>();
+const showCardsStore = {
+    subscribe(listener: () => void) {
+        showCardsListeners.add(listener);
+        return () => showCardsListeners.delete(listener);
+    },
+    get: () => localStorage.getItem(SHOW_CARDS_KEY) !== "0",
+    set(show: boolean) {
+        localStorage.setItem(SHOW_CARDS_KEY, show ? "1" : "0");
+        showCardsListeners.forEach((l) => l());
+    },
+};
+const pad = (n: number) => String(n).padStart(2, "0");
 
 const COLORS = [
     { value: "blue", label: "Azul", bg: "bg-blue-500", light: "bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200" },
@@ -42,6 +75,8 @@ interface EventForm {
     endAt: string;
     allDay: boolean;
     color: string;
+    /** Página ligada ao evento; vazio é nenhuma. */
+    pageId: string;
 }
 
 const EMPTY_FORM: EventForm = {
@@ -51,7 +86,10 @@ const EMPTY_FORM: EventForm = {
     endAt: "",
     allDay: false,
     color: "blue",
+    pageId: "",
 };
+
+const pageLabel = (p: LinkedPage) => `${p.icon ? `${p.icon} ` : ""}${p.title || "Sem título"}`;
 
 export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: CalendarViewProps) {
     const [year, setYear] = useState(() => new Date().getFullYear());
@@ -61,6 +99,38 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
     const [form, setForm] = useState<EventForm>(EMPTY_FORM);
     const [activeEvent, setActiveEvent] = useState<CalendarEvent | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    /** Páginas do workspace para ligar a um evento. Carregadas na primeira vez que o formulário abre. */
+    const [pages, setPages] = useState<LinkedPage[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [cards, setCards] = useState<CalendarCard[]>([]);
+    const showCards = useSyncExternalStore(showCardsStore.subscribe, showCardsStore.get, () => true);
+
+    useEffect(() => {
+        let stale = false;
+        const from = `${year}-${pad(month + 1)}-01`;
+        const to = `${year}-${pad(month + 1)}-${pad(new Date(year, month + 1, 0).getDate())}`;
+        const qs = new URLSearchParams({ workspaceId, from, to, ...(pageId ? { pageId } : {}) });
+        fetch(`/api/calendar/cards?${qs}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: CalendarCard[] | null) => { if (data && !stale) setCards(data); })
+            .catch(() => {});
+        return () => { stale = true; };
+    }, [workspaceId, pageId, year, month]);
+
+    useEffect(() => {
+        if (!showForm || pages) return;
+        fetch(`/api/pages?workspaceId=${encodeURIComponent(workspaceId)}`)
+            .then((res) => (res.ok ? res.json() : []))
+            .then((data: (LinkedPage & { deleted: boolean })[]) =>
+                setPages(
+                    data
+                        .filter((p) => !p.deleted)
+                        .map(({ id, title, icon }) => ({ id, title, icon }))
+                        .sort((a, b) => a.title.localeCompare(b.title, "pt-BR"))
+                )
+            )
+            .catch(() => setPages([]));
+    }, [showForm, pages, workspaceId]);
 
     useEffect(() => {
         // Trocando de mês rápido, a resposta de um mês antigo pode chegar depois: ela é descartada.
@@ -86,17 +156,16 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
 
     function openNewEvent(day: number) {
         if (!canEdit) return;
-        const pad = (n: number) => String(n).padStart(2, "0");
         const dateStr = `${year}-${pad(month + 1)}-${pad(day)}`;
-        setForm({ ...EMPTY_FORM, startAt: `${dateStr}T09:00`, endAt: `${dateStr}T10:00` });
+        setForm({ ...EMPTY_FORM, pageId: pageId ?? "", startAt: `${dateStr}T09:00`, endAt: `${dateStr}T10:00` });
         setActiveEvent(null);
+        setError(null);
         setShowForm(true);
     }
 
     function openEditEvent(e: CalendarEvent) {
         const toLocal = (iso: string) => {
             const d = new Date(iso);
-            const pad = (n: number) => String(n).padStart(2, "0");
             return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
         };
         setForm({
@@ -106,35 +175,47 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
             endAt: e.endAt ? toLocal(e.endAt) : "",
             allDay: e.allDay,
             color: e.color,
+            pageId: e.page?.id ?? "",
         });
         setActiveEvent(e);
+        setError(null);
         setShowForm(true);
     }
 
     async function submit() {
         if (!form.title.trim() || !form.startAt) return;
         setSubmitting(true);
+        setError(null);
         // O formulário tem a hora local, sem fuso. Convertida aqui, ela vale igual em qualquer servidor.
         const dates = {
             startAt: new Date(form.startAt).toISOString(),
             endAt: form.endAt ? new Date(form.endAt).toISOString() : null,
         };
+        const body = { ...form, ...dates, pageId: form.pageId || null };
+        // No calendário de uma página, um evento ligado a outra página sai da lista.
+        const belongsHere = (ev: CalendarEvent) => !pageId || ev.page?.id === pageId;
         try {
-            if (activeEvent) {
-                const res = await fetch(`/api/calendar/events/${activeEvent.id}`, {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ ...form, ...dates }),
-                });
-                if (res.ok) { const ev = await res.json(); setEvents((prev) => prev.map((e) => (e.id === ev.id ? ev : e))); }
-            } else {
-                const res = await fetch("/api/calendar/events", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ workspaceId, pageId: pageId || null, ...form, ...dates }),
-                });
-                if (res.ok) { const ev = await res.json(); setEvents((prev) => [...prev, ev]); }
+            const res = activeEvent
+                ? await fetch(`/api/calendar/events/${activeEvent.id}`, {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(body),
+                  })
+                : await fetch("/api/calendar/events", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ workspaceId, ...body }),
+                  });
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                setError(data?.error ?? "Não foi possível salvar o evento.");
+                return;
             }
+            const ev: CalendarEvent = await res.json();
+            setEvents((prev) => {
+                const rest = prev.filter((e) => e.id !== ev.id);
+                return belongsHere(ev) ? [...rest, ev] : rest;
+            });
             setShowForm(false);
             setForm(EMPTY_FORM);
             setActiveEvent(null);
@@ -164,6 +245,12 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
             const d = new Date(e.startAt);
             return d.getFullYear() === year && d.getMonth() === month && d.getDate() === day;
         });
+    }
+
+    function cardsForDay(day: number) {
+        if (!showCards) return [];
+        const date = `${year}-${pad(month + 1)}-${pad(day)}`;
+        return cards.filter((c) => c.due === date);
     }
 
     function colorClass(color: string) {
@@ -196,15 +283,26 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                         Hoje
                     </button>
                 </div>
+                <div className="flex items-center gap-3">
+                <label className="flex cursor-pointer items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-400">
+                    <input
+                        type="checkbox"
+                        checked={showCards}
+                        onChange={(e) => showCardsStore.set(e.target.checked)}
+                        className="h-4 w-4 accent-blue-600"
+                    />
+                    Cards com prazo
+                </label>
                 {canEdit && (
                     <button
-                        onClick={() => { setActiveEvent(null); setForm(EMPTY_FORM); setShowForm(true); }}
+                        onClick={() => { setActiveEvent(null); setError(null); setForm({ ...EMPTY_FORM, pageId: pageId ?? "" }); setShowForm(true); }}
                         className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
                     >
                         <Plus className="h-4 w-4" />
                         Novo evento
                     </button>
                 )}
+                </div>
             </div>
 
             {}
@@ -223,6 +321,9 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                     {cells.map((day, i) => {
                         const isToday = day !== null && today.getFullYear() === year && today.getMonth() === month && today.getDate() === day;
                         const dayEvents = day ? eventsForDay(day) : [];
+                        const dayCards = day ? cardsForDay(day) : [];
+                        const visibleCards = dayCards.slice(0, Math.max(0, 3 - dayEvents.length));
+                        const hidden = Math.max(0, dayEvents.length - 3) + dayCards.length - visibleCards.length;
                         return (
                             <div
                                 key={i}
@@ -253,12 +354,33 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                                                         colorClass(ev.color)
                                                     )}
                                                 >
+                                                    {ev.page && !pageId && (
+                                                        <FileText className="mr-0.5 inline h-3 w-3 -translate-y-px opacity-70" aria-label="Ligado a uma página" />
+                                                    )}
                                                     {!ev.allDay && <span className="mr-1 hidden opacity-70 sm:inline">{formatTime(ev.startAt)}</span>}
                                                     {ev.title}
                                                 </button>
                                             ))}
-                                            {dayEvents.length > 3 && (
-                                                <span className="px-1 text-[10px] text-neutral-400">+{dayEvents.length - 3} mais</span>
+                                            {visibleCards.map((card) => {
+                                                const Icon = card.done ? SquareCheck : Square;
+                                                return (
+                                                    <Link
+                                                        key={card.id}
+                                                        href={`/paginas/${card.page.id}?card=${card.id}`}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        title={`${card.title} · ${pageLabel(card.page)}`}
+                                                        className={clsx(
+                                                            "truncate rounded border border-dashed border-neutral-300 px-1 py-0.5 sm:px-1.5 text-left text-[11px] font-medium leading-tight text-neutral-700 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800",
+                                                            card.done && "text-neutral-400 line-through dark:text-neutral-500"
+                                                        )}
+                                                    >
+                                                        <Icon className="mr-0.5 inline h-3 w-3 -translate-y-px opacity-70" aria-hidden />
+                                                        {card.title}
+                                                    </Link>
+                                                );
+                                            })}
+                                            {hidden > 0 && (
+                                                <span className="px-1 text-[10px] text-neutral-400">+{hidden} mais</span>
                                             )}
                                         </div>
                                     </>
@@ -343,7 +465,38 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                                 </div>
                             </div>
 
-                            {}
+                            {/* Página ligada */}
+                            <div>
+                                <label htmlFor="event-page" className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                                    Página
+                                </label>
+                                <select
+                                    id="event-page"
+                                    value={form.pageId}
+                                    disabled={!canEdit}
+                                    onChange={(e) => setForm((f) => ({ ...f, pageId: e.target.value }))}
+                                    className="w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+                                >
+                                    <option value="">Nenhuma</option>
+                                    {/* A página atual aparece mesmo antes de a lista chegar, ou se estiver arquivada. */}
+                                    {activeEvent?.page && !pages?.some((p) => p.id === activeEvent.page!.id) && (
+                                        <option value={activeEvent.page.id}>{pageLabel(activeEvent.page)}</option>
+                                    )}
+                                    {pages?.map((p) => (
+                                        <option key={p.id} value={p.id}>{pageLabel(p)}</option>
+                                    ))}
+                                </select>
+                                {activeEvent?.page && activeEvent.page.id === form.pageId && activeEvent.page.id !== pageId && (
+                                    <Link
+                                        href={`/paginas/${activeEvent.page.id}`}
+                                        className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                                    >
+                                        Abrir {pageLabel(activeEvent.page)}
+                                        <ArrowUpRight className="h-3 w-3" />
+                                    </Link>
+                                )}
+                            </div>
+
                             <div>
                                 <label className="mb-2 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Cor</label>
                                 <div className="flex gap-2">
@@ -363,6 +516,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                             </div>
                         </div>
 
+                        {error && <p role="alert" className="px-5 pb-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
                         <div className="flex items-center justify-between border-t border-neutral-100 px-5 py-4 dark:border-neutral-800">
                             {activeEvent && (activeEvent.createdBy.id === currentUserId) && (
                                 <button

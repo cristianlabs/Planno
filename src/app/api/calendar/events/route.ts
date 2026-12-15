@@ -1,5 +1,6 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { eventInclude, linkablePage, serializeEvent } from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
 import { createEventSchema, eventRangeSchema } from "@/lib/validations/calendar";
 
@@ -28,11 +29,11 @@ export async function GET(req: Request) {
             ...(pageId ? { pageId } : {}),
             ...(range?.success ? { startAt: { gte: range.data.from, lte: range.data.to } } : {}),
         },
-        include: { createdBy: { select: { id: true, name: true } } },
+        include: eventInclude,
         orderBy: { startAt: "asc" },
     });
 
-    return Response.json(events);
+    return Response.json(events.map(serializeEvent));
 }
 
 export async function POST(req: Request) {
@@ -48,9 +49,8 @@ export async function POST(req: Request) {
     });
     if (!member || member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    if (pageId) {
-        const page = await prisma.page.findUnique({ where: { id: pageId, workspaceId } });
-        if (!page) return Response.json({ error: "Página não encontrada" }, { status: 404 });
+    if (pageId && !(await linkablePage(pageId, workspaceId))) {
+        return Response.json({ error: "Página não encontrada" }, { status: 404 });
     }
 
     const event = await prisma.calendarEvent.create({
@@ -65,8 +65,8 @@ export async function POST(req: Request) {
             pageId: pageId || null,
             createdById: session.user.id,
         },
-        include: { createdBy: { select: { id: true, name: true } } },
+        include: eventInclude,
     });
 
-    return Response.json(event, { status: 201 });
+    return Response.json(serializeEvent(event), { status: 201 });
 }
