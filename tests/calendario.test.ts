@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as events from "@/app/api/calendar/events/route";
 import * as event from "@/app/api/calendar/events/[eventId]/route";
 import * as cardsRoute from "@/app/api/calendar/cards/route";
+import * as values from "@/app/api/databases/[dbId]/values/route";
 import { prisma } from "@/lib/prisma";
 import { addMember, call, loginAs, makeBoard, makePage, makeUser } from "./helpers";
 
@@ -187,5 +188,36 @@ describe("cards com prazo no calendário", () => {
     it("período inválido é recusado", async () => {
         expect((await month({ from: "2026-12-31", to: "2026-12-01" })).status).toBe(400);
         expect((await month({ from: "ontem" })).status).toBe(400);
+    });
+
+    it("arrastar o card para outro dia muda o prazo dele, com o que o calendário recebe", async () => {
+        const board = await boardWithDates(ana.workspace.id, ana.user);
+        await board.card("Mover", "2026-12-10");
+        const [card] = (await month()).json;
+        const res = await call(values.PUT, {
+            method: "PUT",
+            params: { dbId: card.databaseId },
+            body: { rowId: card.id, propertyId: card.datePropertyId, value: "2026-12-22" },
+        });
+        expect(res.status).toBe(200);
+        expect((await month()).json.map((c: { due: string }) => c.due)).toEqual(["2026-12-22"]);
+    });
+});
+
+describe("arrastar evento para outro dia", () => {
+    it("quem criou ou um admin muda a data; outro membro não", async () => {
+        const { json: ev } = await create({ endAt: "2026-12-10T14:30:00.000Z" });
+        const moved = { startAt: "2026-12-12T13:00:00.000Z", endAt: "2026-12-12T14:30:00.000Z" };
+
+        await addMember(ana.workspace.id, bruno.user, "MEMBER");
+        loginAs(bruno.user);
+        expect((await update(ev.id, moved)).status).toBe(403);
+
+        const carla = await makeUser("Carla");
+        await addMember(ana.workspace.id, carla.user, "ADMIN");
+        loginAs(carla.user);
+        const res = await update(ev.id, moved);
+        expect(res.status).toBe(200);
+        expect([res.json.startAt, res.json.endAt]).toEqual([moved.startAt, moved.endAt]);
     });
 });

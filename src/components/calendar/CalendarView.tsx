@@ -1,6 +1,11 @@
 "use client";
 
-import { useState, useEffect, useSyncExternalStore } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import {
+    DndContext, DragOverlay, KeyboardCode, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, rectIntersection,
+    useDraggable, useDroppable, useSensor, useSensors,
+    type CollisionDetection, type DragEndEvent, type DragStartEvent, type KeyboardCoordinateGetter,
+} from "@dnd-kit/core";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus, X, Trash2, FileText, ArrowUpRight, SquareCheck, Square } from "lucide-react";
 import { clsx } from "clsx";
@@ -30,6 +35,8 @@ interface CalendarCard {
     due: string;
     done: boolean;
     page: LinkedPage;
+    databaseId: string;
+    datePropertyId: string;
 }
 
 /** A escolha de mostrar ou não os cards fica guardada neste navegador, e vale em todos os calendários abertos. */
@@ -66,6 +73,8 @@ interface CalendarViewProps {
     pageId?: string;
     currentUserId: string;
     canEdit: boolean;
+    /** Proprietário ou admin: pode mudar a data de eventos criados por outras pessoas. */
+    canModerate?: boolean;
 }
 
 interface EventForm {
@@ -91,7 +100,72 @@ const EMPTY_FORM: EventForm = {
 
 const pageLabel = (p: LinkedPage) => `${p.icon ? `${p.icon} ` : ""}${p.title || "Sem título"}`;
 
-export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: CalendarViewProps) {
+const EVENT_CHIP = "block w-full truncate rounded px-1 py-0.5 sm:px-1.5 text-left text-[11px] font-medium leading-tight";
+const CARD_CHIP =
+    "block w-full truncate rounded border border-dashed border-neutral-300 bg-white px-1 py-0.5 sm:px-1.5 text-left text-[11px] font-medium leading-tight text-neutral-700 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-800";
+
+/** Dia do mês que recebe eventos e cards arrastados. O id é a data, "2026-12-17". */
+function DayCell({ date, onOpen, children }: { date: string; onOpen: () => void; children: ReactNode }) {
+    const { setNodeRef, isOver } = useDroppable({ id: date });
+    return (
+        <div
+            ref={setNodeRef}
+            onClick={onOpen}
+            className={clsx(
+                "min-h-[90px] min-w-0 cursor-pointer p-0.5 sm:p-1.5 transition-colors",
+                isOver ? "bg-blue-50 ring-2 ring-inset ring-blue-400 dark:bg-blue-950/40" : "hover:bg-neutral-50 dark:hover:bg-neutral-900/50"
+            )}
+        >
+            {children}
+        </div>
+    );
+}
+
+/** Eventos e cards que podem ser arrastados. O papel de botão ou link do próprio elemento é mantido. */
+function useChipDrag(id: string, disabled: boolean) {
+    const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled });
+    return {
+        ref: setNodeRef,
+        dragProps: disabled ? {} : { ...attributes, ...listeners, role: undefined, tabIndex: undefined },
+        isDragging,
+    };
+}
+
+/** Diferença em dias entre a data local de `iso` e o dia "2026-12-17". */
+function daysBetween(iso: string, date: string) {
+    const d = new Date(iso);
+    const [y, m, day] = date.split("-").map(Number);
+    return Math.round((Date.UTC(y, m - 1, day) - Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 86_400_000);
+}
+
+function shiftDays(iso: string, days: number) {
+    const d = new Date(iso);
+    d.setDate(d.getDate() + days);
+    return d.toISOString();
+}
+
+/** Com o teclado, cada seta pula um dia (esquerda e direita) ou uma semana (cima e baixo). */
+const dayKeyboardCoordinates: KeyboardCoordinateGetter = (event, { currentCoordinates, context }) => {
+    const rect = context.over ? context.droppableRects.get(context.over.id) : undefined;
+    const width = rect?.width ?? 80;
+    const height = rect?.height ?? 90;
+    const { x, y } = currentCoordinates;
+    switch (event.code) {
+        case "ArrowRight": return { x: x + width, y };
+        case "ArrowLeft": return { x: x - width, y };
+        case "ArrowDown": return { x, y: y + height };
+        case "ArrowUp": return { x, y: y - height };
+    }
+    return undefined;
+};
+
+/** O dia sob o ponteiro; com o teclado, o dia que a peça cobre mais. */
+const detectDay: CollisionDetection = (args) => {
+    const hits = pointerWithin(args);
+    return hits.length > 0 ? hits : rectIntersection(args);
+};
+
+export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canModerate = false }: CalendarViewProps) {
     const [year, setYear] = useState(() => new Date().getFullYear());
     const [month, setMonth] = useState(() => new Date().getMonth());
     const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -104,6 +178,71 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
     const [error, setError] = useState<string | null>(null);
     const [cards, setCards] = useState<CalendarCard[]>([]);
     const showCards = useSyncExternalStore(showCardsStore.subscribe, showCardsStore.get, () => true);
+    /** Aviso de uma data que não pôde ser mudada ao arrastar. */
+    const [notice, setNotice] = useState<string | null>(null);
+    const [dragging, setDragging] = useState<string | null>(null);
+    /** Logo depois de soltar, o clique que o navegador dispara não deve abrir o evento ou o card. */
+    const justDragged = useRef(false);
+
+    const sensors = useSensors(
+        useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+        useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+        // Espaço pega e solta; as setas mudam de dia; Esc cancela. Enter continua abrindo.
+        useSensor(KeyboardSensor, {
+            coordinateGetter: dayKeyboardCoordinates,
+            scrollBehavior: "auto",
+            keyboardCodes: { start: [KeyboardCode.Space], cancel: [KeyboardCode.Esc], end: [KeyboardCode.Space] },
+        })
+    );
+
+    const canDragEvent = (ev: CalendarEvent) => canEdit && (ev.createdBy.id === currentUserId || canModerate);
+
+    function onDragStart({ active }: DragStartEvent) {
+        setNotice(null);
+        setDragging(String(active.id));
+    }
+
+    function onDragEnd({ active, over }: DragEndEvent) {
+        setDragging(null);
+        justDragged.current = true;
+        setTimeout(() => { justDragged.current = false; }, 0);
+        if (!over) return;
+        const [kind, id] = String(active.id).split(":");
+        if (kind === "card") void moveCard(id, String(over.id));
+        else void moveEvent(id, String(over.id));
+    }
+
+    async function moveCard(id: string, date: string) {
+        const card = cards.find((c) => c.id === id);
+        if (!card || card.due === date) return;
+        setCards((prev) => prev.map((c) => (c.id === id ? { ...c, due: date } : c)));
+        const res = await fetch(`/api/databases/${card.databaseId}/values`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ rowId: id, propertyId: card.datePropertyId, value: date }),
+        }).catch(() => null);
+        if (!res?.ok) {
+            setCards((prev) => prev.map((c) => (c.id === id ? { ...c, due: card.due } : c)));
+            setNotice(`Não foi possível mudar o prazo de "${card.title}".`);
+        }
+    }
+
+    async function moveEvent(id: string, date: string) {
+        const ev = events.find((e) => e.id === id);
+        const days = ev ? daysBetween(ev.startAt, date) : 0;
+        if (!ev || days === 0) return;
+        const moved = { ...ev, startAt: shiftDays(ev.startAt, days), endAt: ev.endAt ? shiftDays(ev.endAt, days) : null };
+        setEvents((prev) => prev.map((e) => (e.id === id ? moved : e)));
+        const res = await fetch(`/api/calendar/events/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ startAt: moved.startAt, endAt: moved.endAt }),
+        }).catch(() => null);
+        if (!res?.ok) {
+            setEvents((prev) => prev.map((e) => (e.id === id ? ev : e)));
+            setNotice(`Não foi possível mudar a data de "${ev.title}".`);
+        }
+    }
 
     useEffect(() => {
         let stale = false;
@@ -253,15 +392,6 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
         return cards.filter((c) => c.due === date);
     }
 
-    function colorClass(color: string) {
-        return COLORS.find((c) => c.value === color)?.light ?? "bg-blue-100 text-blue-800";
-    }
-
-    function formatTime(iso: string) {
-        const d = new Date(iso);
-        return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-    }
-
     return (
         <div className="flex flex-col gap-4">
             {}
@@ -305,7 +435,18 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                 </div>
             </div>
 
-            {}
+            {notice && (
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+                    {notice}
+                    <button onClick={() => setNotice(null)} aria-label="Fechar aviso" className="rounded p-0.5 hover:bg-red-100 dark:hover:bg-red-900/40">
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            )}
+            {canEdit && (
+                <p className="-mt-2 text-xs text-neutral-400">Arraste um evento ou card para outro dia para mudar a data.</p>
+            )}
+
             <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
                 {}
                 <div className="grid grid-cols-7 border-b border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
@@ -316,79 +457,49 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
                     ))}
                 </div>
 
-                {/* Weeks */}
+                {/* Semanas. Eventos e cards podem ser arrastados para outro dia. */}
+                <DndContext sensors={sensors} collisionDetection={detectDay} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
                 <div className="grid grid-cols-7 divide-x divide-y divide-neutral-100 dark:divide-neutral-800">
                     {cells.map((day, i) => {
-                        const isToday = day !== null && today.getFullYear() === year && today.getMonth() === month && today.getDate() === day;
-                        const dayEvents = day ? eventsForDay(day) : [];
-                        const dayCards = day ? cardsForDay(day) : [];
+                        if (!day) return <div key={i} className="min-h-[90px] bg-neutral-50/50 dark:bg-neutral-900/20" />;
+                        const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === day;
+                        const dayEvents = eventsForDay(day);
+                        const dayCards = cardsForDay(day);
                         const visibleCards = dayCards.slice(0, Math.max(0, 3 - dayEvents.length));
                         const hidden = Math.max(0, dayEvents.length - 3) + dayCards.length - visibleCards.length;
                         return (
-                            <div
-                                key={i}
-                                onClick={() => day && openNewEvent(day)}
-                                className={clsx(
-                                    "min-h-[90px] min-w-0 cursor-pointer p-0.5 sm:p-1.5 transition-colors",
-                                    day ? "hover:bg-neutral-50 dark:hover:bg-neutral-900/50" : "bg-neutral-50/50 dark:bg-neutral-900/20",
-                                    !day && "cursor-default"
-                                )}
-                            >
-                                {day && (
-                                    <>
-                                        <div
-                                            className={clsx(
-                                                "mb-1 flex h-6 w-6 items-center justify-center rounded-full text-sm font-medium",
-                                                isToday ? "bg-blue-600 text-white" : "text-neutral-700 dark:text-neutral-300"
-                                            )}
-                                        >
-                                            {day}
-                                        </div>
-                                        <div className="flex flex-col gap-0.5">
-                                            {dayEvents.slice(0, 3).map((ev) => (
-                                                <button
-                                                    key={ev.id}
-                                                    onClick={(e) => { e.stopPropagation(); openEditEvent(ev); }}
-                                                    className={clsx(
-                                                        "truncate rounded px-1 py-0.5 sm:px-1.5 text-left text-[11px] font-medium leading-tight",
-                                                        colorClass(ev.color)
-                                                    )}
-                                                >
-                                                    {ev.page && !pageId && (
-                                                        <FileText className="mr-0.5 inline h-3 w-3 -translate-y-px opacity-70" aria-label="Ligado a uma página" />
-                                                    )}
-                                                    {!ev.allDay && <span className="mr-1 hidden opacity-70 sm:inline">{formatTime(ev.startAt)}</span>}
-                                                    {ev.title}
-                                                </button>
-                                            ))}
-                                            {visibleCards.map((card) => {
-                                                const Icon = card.done ? SquareCheck : Square;
-                                                return (
-                                                    <Link
-                                                        key={card.id}
-                                                        href={`/paginas/${card.page.id}?card=${card.id}`}
-                                                        onClick={(e) => e.stopPropagation()}
-                                                        title={`${card.title} · ${pageLabel(card.page)}`}
-                                                        className={clsx(
-                                                            "truncate rounded border border-dashed border-neutral-300 px-1 py-0.5 sm:px-1.5 text-left text-[11px] font-medium leading-tight text-neutral-700 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800",
-                                                            card.done && "text-neutral-400 line-through dark:text-neutral-500"
-                                                        )}
-                                                    >
-                                                        <Icon className="mr-0.5 inline h-3 w-3 -translate-y-px opacity-70" aria-hidden />
-                                                        {card.title}
-                                                    </Link>
-                                                );
-                                            })}
-                                            {hidden > 0 && (
-                                                <span className="px-1 text-[10px] text-neutral-400">+{hidden} mais</span>
-                                            )}
-                                        </div>
-                                    </>
-                                )}
-                            </div>
+                            <DayCell key={i} date={`${year}-${pad(month + 1)}-${pad(day)}`} onOpen={() => openNewEvent(day)}>
+                                <div
+                                    className={clsx(
+                                        "mb-1 flex h-6 w-6 items-center justify-center rounded-full text-sm font-medium",
+                                        isToday ? "bg-blue-600 text-white" : "text-neutral-700 dark:text-neutral-300"
+                                    )}
+                                >
+                                    {day}
+                                </div>
+                                <div className="flex flex-col gap-0.5">
+                                    {dayEvents.slice(0, 3).map((ev) => (
+                                        <EventChip
+                                            key={ev.id}
+                                            ev={ev}
+                                            draggable={canDragEvent(ev)}
+                                            showPageIcon={!pageId}
+                                            onOpen={() => { if (!justDragged.current) openEditEvent(ev); }}
+                                        />
+                                    ))}
+                                    {visibleCards.map((card) => (
+                                        <CardChip key={card.id} card={card} draggable={canEdit} wasDragged={() => justDragged.current} />
+                                    ))}
+                                    {hidden > 0 && (
+                                        <span className="px-1 text-[10px] text-neutral-400">+{hidden} mais</span>
+                                    )}
+                                </div>
+                            </DayCell>
                         );
                     })}
                 </div>
+                <DragOverlay dropAnimation={null}>{dragging && <DragPreview id={dragging} events={events} cards={cards} />}</DragOverlay>
+                </DndContext>
             </div>
 
             {/* Event form modal */}
@@ -548,4 +659,59 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit }: Ca
             )}
         </div>
     );
+}
+
+const colorClassOf = (color: string) => COLORS.find((c) => c.value === color)?.light ?? "bg-blue-100 text-blue-800";
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+function EventChip({ ev, draggable, showPageIcon, onOpen }: { ev: CalendarEvent; draggable: boolean; showPageIcon: boolean; onOpen: () => void }) {
+    const { ref, dragProps, isDragging } = useChipDrag(`event:${ev.id}`, !draggable);
+    return (
+        <button
+            ref={ref}
+            {...dragProps}
+            onClick={(e) => { e.stopPropagation(); onOpen(); }}
+            className={clsx(EVENT_CHIP, colorClassOf(ev.color), draggable && "touch-none", isDragging && "opacity-40")}
+        >
+            {ev.page && showPageIcon && (
+                <FileText className="mr-0.5 inline h-3 w-3 -translate-y-px opacity-70" aria-label="Ligado a uma página" />
+            )}
+            {!ev.allDay && <span className="mr-1 hidden opacity-70 sm:inline">{timeOf(ev.startAt)}</span>}
+            {ev.title}
+        </button>
+    );
+}
+
+function CardChip({ card, draggable, wasDragged }: { card: CalendarCard; draggable: boolean; wasDragged: () => boolean }) {
+    const { ref, dragProps, isDragging } = useChipDrag(`card:${card.id}`, !draggable);
+    const Icon = card.done ? SquareCheck : Square;
+    return (
+        <Link
+            ref={ref}
+            {...dragProps}
+            href={`/paginas/${card.page.id}?card=${card.id}`}
+            draggable={false}
+            onClick={(e) => { e.stopPropagation(); if (wasDragged()) e.preventDefault(); }}
+            title={`${card.title} · ${pageLabel(card.page)}`}
+            className={clsx(
+                CARD_CHIP,
+                card.done && "text-neutral-400 line-through dark:text-neutral-500",
+                draggable && "touch-none",
+                isDragging && "opacity-40"
+            )}
+        >
+            <Icon className="mr-0.5 inline h-3 w-3 -translate-y-px opacity-70" aria-hidden />
+            {card.title}
+        </Link>
+    );
+}
+
+/** O que acompanha o ponteiro durante o arraste. */
+function DragPreview({ id, events, cards }: { id: string; events: CalendarEvent[]; cards: CalendarCard[] }) {
+    const [kind, itemId] = id.split(":");
+    const ev = kind === "event" ? events.find((e) => e.id === itemId) : undefined;
+    const card = kind === "card" ? cards.find((c) => c.id === itemId) : undefined;
+    if (ev) return <div className={clsx(EVENT_CHIP, colorClassOf(ev.color), "w-32 cursor-grabbing shadow-lg")}>{ev.title}</div>;
+    if (card) return <div className={clsx(CARD_CHIP, "w-32 cursor-grabbing shadow-lg")}>{card.title}</div>;
+    return null;
 }

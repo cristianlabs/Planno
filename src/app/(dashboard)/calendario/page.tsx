@@ -30,6 +30,7 @@ export default async function CalendarioPage() {
         workspaceId={membership.workspaceId}
         currentUserId={session.user.id}
         canEdit={canEdit}
+        canModerate={membership.role === "OWNER" || membership.role === "ADMIN"}
       />
     </div>
   );

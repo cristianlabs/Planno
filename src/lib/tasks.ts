@@ -62,6 +62,7 @@ export async function datedCards(workspaceId: string, from: string, to: string, 
         const properties = row.database.properties as DbProperty[];
         const due = cardDueDate(row, properties);
         if (!due || due < from || due > to) return [];
+        const dateProperty = properties.find((p) => p.type === "DATE")!;
         const title = cellValue(row, properties.find((p) => p.type === "TITLE")?.id ?? "");
         const status = cardStatus(row, properties);
         return [{
@@ -70,6 +71,9 @@ export async function datedCards(workspaceId: string, from: string, to: string, 
             due,
             done: status ? isDoneColumn(status) : false,
             page: row.database.page,
+            // Para o calendário mudar o prazo quando o card é arrastado para outro dia.
+            databaseId: row.databaseId,
+            datePropertyId: dateProperty.id,
         }];
     });
 }

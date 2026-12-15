@@ -329,6 +329,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                         pageId={page.id}
                         currentUserId={currentUserId}
                         canEdit={canEdit}
+                        canModerate={comments.canModerate}
                     />
                 </div>
             )}
