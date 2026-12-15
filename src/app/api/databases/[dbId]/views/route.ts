@@ -1,11 +1,21 @@
+import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { newStatusProperty } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
+import { createViewSchema } from "@/lib/validations/database";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
-/** Adiciona a visão de quadro. Se a tabela não tem um campo de seleção, cria o "Status". */
-export async function POST(_req: Request, { params }: Ctx) {
+const VIEW = {
+    KANBAN: { name: "Quadro", exists: "A tabela já tem um quadro" },
+    CALENDAR: { name: "Calendário", exists: "A tabela já tem um calendário" },
+} as const;
+
+/**
+ * Adiciona a visão de quadro ou de calendário. Se falta o campo que ela usa, cria: "Status" para o
+ * quadro, "Prazo" para o calendário.
+ */
+export async function POST(req: Request, { params }: Ctx) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
@@ -21,16 +31,25 @@ export async function POST(_req: Request, { params }: Ctx) {
 
     if (!db || !db.page.workspace.members[0]) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (db.page.workspace.members[0].role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
-    if (db.views.some((v) => v.type === "KANBAN")) return Response.json({ error: "A tabela já tem um quadro" }, { status: 409 });
 
+    const body = await readBody(req, createViewSchema);
+    if (body.error) return body.error;
+    const { type } = body.data;
+    if (db.views.some((v) => v.type === type)) return Response.json({ error: VIEW[type].exists }, { status: 409 });
+
+    const nextOrder = (db.properties.at(-1)?.order ?? -1) + 1;
     const result = await prisma.$transaction(async (tx) => {
-        const property = db.properties.some((p) => p.type === "SELECT")
+        const needed = type === "KANBAN" ? "SELECT" : "DATE";
+        const property = db.properties.some((p) => p.type === needed)
             ? null
             : await tx.databaseProperty.create({
-                data: { databaseId: dbId, ...newStatusProperty((db.properties.at(-1)?.order ?? -1) + 1) },
+                data: {
+                    databaseId: dbId,
+                    ...(type === "KANBAN" ? newStatusProperty(nextOrder) : { name: "Prazo", type: "DATE" as const, order: nextOrder }),
+                },
             });
         const view = await tx.databaseView.create({
-            data: { databaseId: dbId, name: "Quadro", type: "KANBAN", order: (db.views.at(-1)?.order ?? -1) + 1 },
+            data: { databaseId: dbId, name: VIEW[type].name, type, order: (db.views.at(-1)?.order ?? -1) + 1 },
         });
         return { view, property };
     });

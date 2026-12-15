@@ -90,6 +90,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         async addRow(values: { propertyId: string; value: string }[] = []) {
             const row = await send<DbRow>("POST", "/rows", { values });
             if (row) setRows((prev) => [...prev, row]);
+            return row;
         },
 
         /** Tira o card do resumo semanal por e-mail, ou põe de volta. Se falhar, volta ao que estava. */
@@ -145,8 +146,9 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             return changeOption(property.id, { action: "add", option });
         },
 
-        async addBoard() {
-            const result = await send<{ view: DbView; property: DbProperty | null }>("POST", "/views");
+        /** Adiciona a visão de quadro ou de calendário, com o campo que ela usa se faltar. */
+        async addView(type: "KANBAN" | "CALENDAR") {
+            const result = await send<{ view: DbView; property: DbProperty | null }>("POST", "/views", { type });
             if (!result) return null;
             const { view, property } = result;
             if (property) setProperties((prev) => [...prev, property]);

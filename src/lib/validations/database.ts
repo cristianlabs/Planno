@@ -49,4 +49,7 @@ export const setValueSchema = z.object({
     value: z.json(),
 });
 
+/** Visão nova de uma tabela. Sem tipo, é o quadro, como antes. */
+export const createViewSchema = z.object({ type: z.enum(["KANBAN", "CALENDAR"]).default("KANBAN") });
+
 export const createDatabaseSchema = z.object({ template: z.enum(["board"]).optional() });

@@ -1,14 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import {
-    DndContext, DragOverlay, KeyboardCode, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, rectIntersection,
-    useDraggable, useDroppable, useSensor, useSensors,
-    type CollisionDetection, type DragEndEvent, type DragStartEvent, type KeyboardCoordinateGetter,
-} from "@dnd-kit/core";
+import { useState, useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus, X, Trash2, FileText, ArrowUpRight, SquareCheck, Square } from "lucide-react";
 import { clsx } from "clsx";
+import { DAY_NAMES, DayCell, MONTH_NAMES, dayKey, detectDay, monthCells, pad, useCalendarSensors, useChipDrag } from "./calendar-dnd";
 
 interface LinkedPage {
     id: string;
@@ -53,7 +50,6 @@ const showCardsStore = {
         showCardsListeners.forEach((l) => l());
     },
 };
-const pad = (n: number) => String(n).padStart(2, "0");
 
 const COLORS = [
     { value: "blue", label: "Azul", bg: "bg-blue-500", light: "bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200" },
@@ -65,8 +61,6 @@ const COLORS = [
     { value: "orange", label: "Laranja", bg: "bg-orange-500", light: "bg-orange-100 text-orange-800 dark:bg-orange-900/60 dark:text-orange-200" },
 ];
 
-const DAY_NAMES = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const MONTH_NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
 interface CalendarViewProps {
     workspaceId: string;
@@ -104,33 +98,6 @@ const EVENT_CHIP = "block w-full truncate rounded px-1 py-0.5 sm:px-1.5 text-lef
 const CARD_CHIP =
     "block w-full truncate rounded border border-dashed border-neutral-300 bg-white px-1 py-0.5 sm:px-1.5 text-left text-[11px] font-medium leading-tight text-neutral-700 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-800";
 
-/** Dia do mês que recebe eventos e cards arrastados. O id é a data, "2026-12-17". */
-function DayCell({ date, onOpen, children }: { date: string; onOpen: () => void; children: ReactNode }) {
-    const { setNodeRef, isOver } = useDroppable({ id: date });
-    return (
-        <div
-            ref={setNodeRef}
-            onClick={onOpen}
-            className={clsx(
-                "min-h-[90px] min-w-0 cursor-pointer p-0.5 sm:p-1.5 transition-colors",
-                isOver ? "bg-blue-50 ring-2 ring-inset ring-blue-400 dark:bg-blue-950/40" : "hover:bg-neutral-50 dark:hover:bg-neutral-900/50"
-            )}
-        >
-            {children}
-        </div>
-    );
-}
-
-/** Eventos e cards que podem ser arrastados. O papel de botão ou link do próprio elemento é mantido. */
-function useChipDrag(id: string, disabled: boolean) {
-    const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id, disabled });
-    return {
-        ref: setNodeRef,
-        dragProps: disabled ? {} : { ...attributes, ...listeners, role: undefined, tabIndex: undefined },
-        isDragging,
-    };
-}
-
 /** Diferença em dias entre a data local de `iso` e o dia "2026-12-17". */
 function daysBetween(iso: string, date: string) {
     const d = new Date(iso);
@@ -143,27 +110,6 @@ function shiftDays(iso: string, days: number) {
     d.setDate(d.getDate() + days);
     return d.toISOString();
 }
-
-/** Com o teclado, cada seta pula um dia (esquerda e direita) ou uma semana (cima e baixo). */
-const dayKeyboardCoordinates: KeyboardCoordinateGetter = (event, { currentCoordinates, context }) => {
-    const rect = context.over ? context.droppableRects.get(context.over.id) : undefined;
-    const width = rect?.width ?? 80;
-    const height = rect?.height ?? 90;
-    const { x, y } = currentCoordinates;
-    switch (event.code) {
-        case "ArrowRight": return { x: x + width, y };
-        case "ArrowLeft": return { x: x - width, y };
-        case "ArrowDown": return { x, y: y + height };
-        case "ArrowUp": return { x, y: y - height };
-    }
-    return undefined;
-};
-
-/** O dia sob o ponteiro; com o teclado, o dia que a peça cobre mais. */
-const detectDay: CollisionDetection = (args) => {
-    const hits = pointerWithin(args);
-    return hits.length > 0 ? hits : rectIntersection(args);
-};
 
 export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canModerate = false }: CalendarViewProps) {
     const [year, setYear] = useState(() => new Date().getFullYear());
@@ -184,16 +130,8 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
     /** Logo depois de soltar, o clique que o navegador dispara não deve abrir o evento ou o card. */
     const justDragged = useRef(false);
 
-    const sensors = useSensors(
-        useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-        useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
-        // Espaço pega e solta; as setas mudam de dia; Esc cancela. Enter continua abrindo.
-        useSensor(KeyboardSensor, {
-            coordinateGetter: dayKeyboardCoordinates,
-            scrollBehavior: "auto",
-            keyboardCodes: { start: [KeyboardCode.Space], cancel: [KeyboardCode.Esc], end: [KeyboardCode.Space] },
-        })
-    );
+    const sensors = useCalendarSensors();
+    const dndId = useId();
 
     const canDragEvent = (ev: CalendarEvent) => canEdit && (ev.createdBy.id === currentUserId || canModerate);
 
@@ -369,13 +307,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
     }
 
     // Build calendar grid
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const cells: (number | null)[] = [
-        ...Array(firstDay).fill(null),
-        ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-    ];
-    while (cells.length % 7 !== 0) cells.push(null);
+    const cells = monthCells(year, month);
 
     const today = new Date();
 
@@ -458,7 +390,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                 </div>
 
                 {/* Semanas. Eventos e cards podem ser arrastados para outro dia. */}
-                <DndContext sensors={sensors} collisionDetection={detectDay} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+                <DndContext id={dndId} sensors={sensors} collisionDetection={detectDay} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
                 <div className="grid grid-cols-7 divide-x divide-y divide-neutral-100 dark:divide-neutral-800">
                     {cells.map((day, i) => {
                         if (!day) return <div key={i} className="min-h-[90px] bg-neutral-50/50 dark:bg-neutral-900/20" />;
@@ -468,7 +400,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                         const visibleCards = dayCards.slice(0, Math.max(0, 3 - dayEvents.length));
                         const hidden = Math.max(0, dayEvents.length - 3) + dayCards.length - visibleCards.length;
                         return (
-                            <DayCell key={i} date={`${year}-${pad(month + 1)}-${pad(day)}`} onOpen={() => openNewEvent(day)}>
+                            <DayCell key={i} date={dayKey(year, month, day)} onOpen={() => openNewEvent(day)}>
                                 <div
                                     className={clsx(
                                         "mb-1 flex h-6 w-6 items-center justify-center rounded-full text-sm font-medium",

@@ -55,6 +55,7 @@ export async function POST(req: Request, { params }: Ctx) {
                         data: [
                             ...(isBoard ? [{ name: "Quadro", type: "KANBAN" as const, order: 0 }] : []),
                             { name: "Tabela", type: "TABLE", order: 1 },
+                            ...(isBoard ? [{ name: "Calendário", type: "CALENDAR" as const, order: 2 }] : []),
                         ],
                     },
                 },

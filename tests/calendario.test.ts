@@ -3,6 +3,8 @@ import * as events from "@/app/api/calendar/events/route";
 import * as event from "@/app/api/calendar/events/[eventId]/route";
 import * as cardsRoute from "@/app/api/calendar/cards/route";
 import * as values from "@/app/api/databases/[dbId]/values/route";
+import * as views from "@/app/api/databases/[dbId]/views/route";
+import * as newDatabase from "@/app/api/pages/[pageId]/database/route";
 import { prisma } from "@/lib/prisma";
 import { addMember, call, loginAs, makeBoard, makePage, makeUser } from "./helpers";
 
@@ -219,5 +221,60 @@ describe("arrastar evento para outro dia", () => {
         const res = await update(ev.id, moved);
         expect(res.status).toBe(200);
         expect([res.json.startAt, res.json.endAt]).toEqual([moved.startAt, moved.endAt]);
+    });
+});
+
+describe("visão Calendário no quadro", () => {
+    const addView = (dbId: string, body?: unknown) => call(views.POST, { params: { dbId }, body });
+
+    it("quadro novo já vem com Quadro, Tabela e Calendário", async () => {
+        const page = await makePage(ana.workspace.id, ana.user);
+        const res = await call(newDatabase.POST, { params: { pageId: page.id }, body: { template: "board" } });
+        expect(res.status).toBe(201);
+        expect(res.json.views.map((v: { type: string }) => v.type)).toEqual(["KANBAN", "TABLE", "CALENDAR"]);
+    });
+
+    it("tabela simples continua só com a Tabela", async () => {
+        const page = await makePage(ana.workspace.id, ana.user);
+        const res = await call(newDatabase.POST, { params: { pageId: page.id }, body: {} });
+        expect(res.json.views.map((v: { type: string }) => v.type)).toEqual(["TABLE"]);
+    });
+
+    it("sem campo de data, adicionar o Calendário cria o Prazo; com campo, usa o que existe", async () => {
+        const noDate = await makeBoard(ana.workspace.id, ana.user);
+        const res = await addView(noDate.db.id, { type: "CALENDAR" });
+        expect(res.status).toBe(201);
+        expect(res.json.view).toMatchObject({ name: "Calendário", type: "CALENDAR" });
+        expect(res.json.property).toMatchObject({ name: "Prazo", type: "DATE" });
+
+        const withDate = await makeBoard(ana.workspace.id, ana.user);
+        await prisma.databaseProperty.create({ data: { databaseId: withDate.db.id, name: "Entrega", type: "DATE", order: 2 } });
+        const again = await addView(withDate.db.id, { type: "CALENDAR" });
+        expect(again.json.property).toBeNull();
+        expect(await prisma.databaseProperty.count({ where: { databaseId: withDate.db.id, type: "DATE" } })).toBe(1);
+    });
+
+    it("não cria um segundo calendário", async () => {
+        const board = await makeBoard(ana.workspace.id, ana.user);
+        expect((await addView(board.db.id, { type: "CALENDAR" })).status).toBe(201);
+        expect((await addView(board.db.id, { type: "CALENDAR" })).status).toBe(409);
+        expect(await prisma.databaseView.count({ where: { databaseId: board.db.id, type: "CALENDAR" } })).toBe(1);
+    });
+
+    it("sem tipo, continua adicionando o quadro, como antes", async () => {
+        const page = await makePage(ana.workspace.id, ana.user);
+        const table = await call(newDatabase.POST, { params: { pageId: page.id }, body: {} });
+        const res = await addView(table.json.id);
+        expect(res.status).toBe(201);
+        expect(res.json.view.type).toBe("KANBAN");
+        expect(res.json.property).toMatchObject({ name: "Status", type: "SELECT" });
+    });
+
+    it("tipo desconhecido é recusado, e convidado não adiciona visão", async () => {
+        const board = await makeBoard(ana.workspace.id, ana.user);
+        expect((await addView(board.db.id, { type: "GALLERY" })).status).toBe(422);
+        await addMember(ana.workspace.id, bruno.user, "GUEST");
+        loginAs(bruno.user);
+        expect((await addView(board.db.id, { type: "CALENDAR" })).status).toBe(403);
     });
 });

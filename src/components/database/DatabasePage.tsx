@@ -9,6 +9,7 @@ import type { CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { FilterBar } from "./FilterBar";
 import { KanbanView } from "./KanbanView";
 import { TableView } from "./TableView";
+import { BoardCalendarView } from "./BoardCalendarView";
 import { useDatabase } from "./useDatabase";
 import { useFilters } from "./useFilters";
 import { clsx } from "clsx";
@@ -46,8 +47,8 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
     const openCard = useCallback((id: string) => window.history.replaceState(null, "", `?card=${id}`), []);
     const closeCard = useCallback(() => window.history.replaceState(null, "", window.location.pathname), []);
 
-    async function addBoard() {
-        const view = await db.addBoard();
+    async function addView(type: "KANBAN" | "CALENDAR") {
+        const view = await db.addView(type);
         if (view) setActiveViewId(view.id);
     }
 
@@ -72,11 +73,20 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
                 ))}
                 {canEdit && !db.views.some((v) => v.type === "KANBAN") && (
                     <button
-                        onClick={addBoard}
+                        onClick={() => addView("KANBAN")}
                         className="flex items-center gap-1 px-2 py-2 text-xs text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100"
                     >
                         <Plus className="h-3.5 w-3.5" />
                         Quadro
+                    </button>
+                )}
+                {canEdit && !db.views.some((v) => v.type === "CALENDAR") && (
+                    <button
+                        onClick={() => addView("CALENDAR")}
+                        className="flex items-center gap-1 px-2 py-2 text-xs text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100"
+                    >
+                        <Plus className="h-3.5 w-3.5" />
+                        Calendário
                     </button>
                 )}
             </div>
@@ -95,6 +105,8 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
             <div className="pt-2">
                 {activeView?.type === "KANBAN" ? (
                     <KanbanView db={db} rows={filter.rows} canEdit={canEdit} onOpenCard={openCard} />
+                ) : activeView?.type === "CALENDAR" ? (
+                    <BoardCalendarView db={db} rows={filter.rows} canEdit={canEdit} onOpenCard={openCard} />
                 ) : (
                     <TableView db={db} rows={filter.rows} canEdit={canEdit} />
                 )}
