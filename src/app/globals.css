@@ -106,3 +106,14 @@
         font-size: 1rem;
     }
 }
+
+/* Impressão e "Salvar como PDF": papel branco, mesmo com o sistema no modo escuro. */
+@media print {
+    @page {
+        margin: 16mm;
+    }
+    body {
+        background: white;
+        color: #171717;
+    }
+}

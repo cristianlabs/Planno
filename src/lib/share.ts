@@ -1,3 +1,4 @@
+import { cellText } from "./export";
 import type { EditorNode } from "./markdown";
 
 /** Endereço que qualquer pessoa abre, sem entrar no Planno. */
@@ -45,25 +46,9 @@ interface PublicProperty {
 /** Campos que o link público mostra. Pessoa fica de fora: os nomes dos colegas não vão para fora. */
 export const isPublicProperty = (p: PublicProperty) => p.type !== "PERSON";
 
+const NO_PEOPLE: ReadonlyMap<string, string> = new Map();
+
 /** Texto de um campo do card, como aparece no link público. */
 export function publicCell(property: PublicProperty, value: unknown): string {
-    if (value === null || value === undefined) return "";
-    const options = ((property.config as { options?: { id: string; name: string }[] } | null)?.options ?? []);
-    const option = (id: unknown) => options.find((o) => o.id === id)?.name ?? "";
-    switch (property.type) {
-        case "PERSON":
-            return "";
-        case "CHECKBOX":
-            return value === true ? "✓" : "";
-        case "SELECT":
-            return option(value);
-        case "MULTI_SELECT":
-            return Array.isArray(value) ? value.map(option).filter(Boolean).join(", ") : "";
-        case "DATE": {
-            const m = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
-            return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
-        }
-        default:
-            return typeof value === "string" || typeof value === "number" ? String(value) : "";
-    }
+    return isPublicProperty(property) ? cellText(property, value, NO_PEOPLE) : "";
 }

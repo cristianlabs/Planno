@@ -1,3 +1,5 @@
+import type { CardsTable } from "./export";
+
 /** Nó do documento salvo pelo editor (Tiptap). */
 export interface EditorNode {
     type: string;
@@ -9,9 +11,21 @@ export interface EditorNode {
 
 type Mark = NonNullable<EditorNode["marks"]>[number];
 
-/** Converte o documento do editor em Markdown. */
-export function toMarkdown(title: string, doc: EditorNode | null) {
-    return [`# ${escapeText(title)}`, ...blocks(doc?.content)].join("\n\n") + "\n";
+/** Converte o documento do editor em Markdown; os cards de um quadro ou tabela vêm no fim, numa tabela. */
+export function toMarkdown(title: string, doc: EditorNode | null, cards?: CardsTable) {
+    const parts = [`# ${escapeText(title)}`, ...blocks(doc?.content)];
+    if (cards && cards.headers.length > 0) parts.push(table(cards));
+    return parts.join("\n\n") + "\n";
+}
+
+function table({ headers, rows }: CardsTable) {
+    const line = (cells: string[]) => `| ${cells.map(tableCell).join(" | ")} |`;
+    return [line(headers), `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map(line)].join("\n");
+}
+
+/** Uma célula não pode quebrar a linha nem fechar a coluna antes da hora. */
+function tableCell(text: string) {
+    return escapeText(text).replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>").trim();
 }
 
 function blocks(nodes: EditorNode[] = []): string[] {

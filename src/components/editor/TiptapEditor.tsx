@@ -146,6 +146,8 @@ interface TiptapEditorProps {
   initialContent: object | null;
   contentVersion: string | null;
   editorId: string;
+  /** Recebe uma função que salva o texto pendente e diz se ficou tudo salvo. */
+  flushRef?: React.RefObject<(() => Promise<boolean>) | null>;
 }
 
 type SaveStatus = "saved" | "saving" | "unsaved" | "error" | "conflict";
@@ -156,7 +158,7 @@ const SAVE_LABELS: Record<Exclude<SaveStatus, "saved" | "conflict">, string> = {
   error: "Não foi possível salvar. Tentar de novo",
 };
 
-export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, editorId }: TiptapEditorProps) {
+export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, editorId, flushRef }: TiptapEditorProps) {
   const router = useRouter();
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -212,6 +214,17 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
     saving.current = false;
     setSaveStatus("saved");
   }, [putContent, saveOrCopy]);
+
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = async () => {
+      await save();
+      // Um salvamento que já estava em andamento termina antes.
+      while (saving.current) await new Promise((r) => setTimeout(r, 50));
+      return !pending.current;
+    };
+    return () => { flushRef.current = null; };
+  }, [flushRef, save]);
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");

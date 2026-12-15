@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy } from "lucide-react";
+import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy, Printer } from "lucide-react";
+import { fileName } from "@/lib/export";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -159,18 +160,45 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
         setShowEmojiPicker(false);
     }
 
+    const flushText = useRef<(() => Promise<boolean>) | null>(null);
+
+    /** Salva o título e o texto digitados há pouco, para a exportação sair com eles. */
+    async function saveBeforeExport() {
+        if (pendingTitle.current !== null) {
+            const title = pendingTitle.current;
+            pendingTitle.current = null;
+            if (saveTimeout.current) clearTimeout(saveTimeout.current);
+            await patch({ title });
+            updatePage(page.id, { title });
+        }
+        return (await flushText.current?.()) ?? true;
+    }
+
     async function exportMarkdown() {
         setShowMoreMenu(false);
+        if (!(await saveBeforeExport())) return alert("O texto ainda não foi salvo. Tente exportar de novo em instantes.");
         const res = await fetch(`/api/pages/${page.id}/export`).catch(() => null);
         if (!res?.ok) return alert("Não foi possível exportar a página.");
-        const text = await res.text();
-        const blob = new Blob([text], { type: "text/markdown" });
+        const blob = new Blob([await res.text()], { type: "text/markdown" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `${page.title || "pagina"}.md`;
+        a.download = fileName(page.title, "md");
         a.click();
         URL.revokeObjectURL(url);
+    }
+
+    async function exportPdf() {
+        setShowMoreMenu(false);
+        // A aba abre já, ainda no clique, para o navegador não bloquear como pop-up.
+        const tab = window.open("about:blank", "_blank");
+        if (!(await saveBeforeExport())) {
+            tab?.close();
+            return alert("O texto ainda não foi salvo. Tente exportar de novo em instantes.");
+        }
+        const path = `/imprimir/${page.id}`;
+        if (tab) tab.location.href = path;
+        else router.push(path);
     }
 
     const [duplicating, setDuplicating] = useState(false);
@@ -320,15 +348,20 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                                     Duplicar página
                                 </button>
                             )}
-                            {!page.isDatabase && (
-                                <button
-                                    onClick={exportMarkdown}
-                                    className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                                >
-                                    <Download className="h-4 w-4 text-neutral-500" />
-                                    Exportar como Markdown
-                                </button>
-                            )}
+                            <button
+                                onClick={exportMarkdown}
+                                className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                                <Download className="h-4 w-4 text-neutral-500" />
+                                Exportar como Markdown
+                            </button>
+                            <button
+                                onClick={exportPdf}
+                                className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                                <Printer className="h-4 w-4 text-neutral-500" />
+                                Exportar como PDF
+                            </button>
                             <button
                                 onClick={() => { setShowPageCalendar((v) => !v); setShowMoreMenu(false); }}
                                 className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
@@ -354,6 +387,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                     initialContent={initialContent}
                     contentVersion={contentVersion}
                     editorId={editorId}
+                    flushRef={flushText}
                 />
             )}
 
