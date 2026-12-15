@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Bell, CalendarClock } from "lucide-react";
+import { Bell, CalendarClock, CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { Popover } from "@/components/ui/Popover";
@@ -19,6 +19,10 @@ interface Notif {
     body?: string;
     /** Prazo do card, nos avisos de prazo. */
     due?: string;
+    /** Nos lembretes de evento. */
+    eventId?: string;
+    startAt?: string;
+    allDay?: boolean;
   };
   createdAt: string;
 }
@@ -32,6 +36,29 @@ function dueText(due: string) {
   if (due === localDate(1)) return "vence amanhã";
   if (due > localDate()) return `vence em ${due.split("-").reverse().slice(0, 2).join("/")}`;
   return `venceu em ${due.split("-").reverse().slice(0, 2).join("/")}`;
+}
+
+/** "começa em 30 min", "começa às 10:00", "amanhã às 10:00", "começou às 10:00", "hoje (dia inteiro)". */
+function eventText(startAt: string, allDay: boolean) {
+  const start = new Date(startAt);
+  const day = start.toLocaleDateString("en-CA");
+  const time = start.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const today = new Date().toLocaleDateString("en-CA");
+  const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString("en-CA");
+  const date = start.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+  if (allDay) return day === today ? "é hoje" : day === tomorrow ? "é amanhã" : `é ${date}`;
+  const minutes = Math.round((start.getTime() - Date.now()) / 60_000);
+  if (minutes < 0) return `começou às ${time}`;
+  if (minutes < 60 && day === today) return minutes <= 1 ? "começa agora" : `começa em ${minutes} min`;
+  if (day === today) return `começa às ${time}`;
+  if (day === tomorrow) return `amanhã às ${time}`;
+  return `${date} às ${time}`;
+}
+
+/** O lembrete leva ao evento no Calendário, já no mês certo. */
+function eventHref(eventId: string, startAt: string) {
+  const d = new Date(startAt);
+  return `/calendario?mes=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}&evento=${eventId}`;
 }
 
 export function NotificationBell() {
@@ -129,7 +156,11 @@ export function NotificationBell() {
                     !n.read && "bg-blue-50 dark:bg-blue-950/30"
                   )}
                 >
-                  {n.type === "DUE" && n.data.due ? (
+                  {n.type === "EVENT" ? (
+                    <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-purple-100 dark:bg-purple-900">
+                      <CalendarDays className="h-3 w-3 text-purple-600 dark:text-purple-400" />
+                    </div>
+                  ) : n.type === "DUE" && n.data.due ? (
                     <div
                       className={clsx(
                         "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
@@ -149,7 +180,26 @@ export function NotificationBell() {
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    {n.type === "DUE" && n.data.due ? (
+                    {n.type === "EVENT" && n.data.eventId && n.data.startAt ? (
+                      <p className="text-xs text-neutral-700 dark:text-neutral-300">
+                        <Link
+                          href={eventHref(n.data.eventId, n.data.startAt)}
+                          onClick={() => { markRead(n.id); setOpen(false); }}
+                          className="font-medium text-blue-600 hover:underline"
+                        >
+                          {n.data.body}
+                        </Link>{" "}
+                        {eventText(n.data.startAt, n.data.allDay ?? false)}
+                        {n.data.pageId && n.data.pageTitle && (
+                          <span className="text-neutral-400">
+                            {" · "}
+                            <Link href={`/paginas/${n.data.pageId}`} onClick={() => { markRead(n.id); setOpen(false); }} className="hover:underline">
+                              {n.data.pageTitle}
+                            </Link>
+                          </span>
+                        )}
+                      </p>
+                    ) : n.type === "DUE" && n.data.due ? (
                       <p className="text-xs text-neutral-700 dark:text-neutral-300">
                         <Link
                           href={`/paginas/${n.data.pageId}?card=${n.data.rowId}`}

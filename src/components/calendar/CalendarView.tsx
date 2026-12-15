@@ -23,6 +23,8 @@ interface CalendarEvent {
     color: string;
     createdBy: { id: string; name: string };
     page: LinkedPage | null;
+    remindMinutes: number | null;
+    remindEveryone: boolean;
 }
 
 /** Card de um quadro com prazo no mês. Abre o card no quadro. */
@@ -69,6 +71,9 @@ interface CalendarViewProps {
     canEdit: boolean;
     /** Proprietário ou admin: pode mudar a data de eventos criados por outras pessoas. */
     canModerate?: boolean;
+    /** Mês aberto de início, "2026-12", e evento a abrir quando carregar: vindos do lembrete no sino. */
+    initialMonth?: string;
+    openEventId?: string;
 }
 
 interface EventForm {
@@ -80,7 +85,19 @@ interface EventForm {
     color: string;
     /** Página ligada ao evento; vazio é nenhuma. */
     pageId: string;
+    /** Minutos antes do início para avisar no sino; vazio é sem lembrete. */
+    remind: string;
+    remindEveryone: boolean;
 }
+
+const REMIND_OPTIONS = [
+    { value: "", label: "Sem lembrete" },
+    { value: "0", label: "Na hora" },
+    { value: "10", label: "10 minutos antes" },
+    { value: "30", label: "30 minutos antes" },
+    { value: "60", label: "1 hora antes" },
+    { value: "1440", label: "1 dia antes" },
+];
 
 const EMPTY_FORM: EventForm = {
     title: "",
@@ -90,6 +107,8 @@ const EMPTY_FORM: EventForm = {
     allDay: false,
     color: "blue",
     pageId: "",
+    remind: "30",
+    remindEveryone: false,
 };
 
 const pageLabel = (p: LinkedPage) => `${p.icon ? `${p.icon} ` : ""}${p.title || "Sem título"}`;
@@ -111,9 +130,12 @@ function shiftDays(iso: string, days: number) {
     return d.toISOString();
 }
 
-export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canModerate = false }: CalendarViewProps) {
-    const [year, setYear] = useState(() => new Date().getFullYear());
-    const [month, setMonth] = useState(() => new Date().getMonth());
+export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canModerate = false, initialMonth, openEventId }: CalendarViewProps) {
+    const start = /^\d{4}-\d{2}$/.test(initialMonth ?? "") ? initialMonth!.split("-").map(Number) : null;
+    const [year, setYear] = useState(() => start?.[0] ?? new Date().getFullYear());
+    const [month, setMonth] = useState(() => (start ? start[1] - 1 : new Date().getMonth()));
+    /** O evento do lembrete abre uma vez só, e não de novo a cada mês carregado. */
+    const pendingOpen = useRef(openEventId);
     const [events, setEvents] = useState<CalendarEvent[]>([]);
     const [showForm, setShowForm] = useState(false);
     const [form, setForm] = useState<EventForm>(EMPTY_FORM);
@@ -217,7 +239,15 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
         const qs = new URLSearchParams({ workspaceId, from, to, ...(pageId ? { pageId } : {}) });
         fetch(`/api/calendar/events?${qs}`)
             .then((res) => (res.ok ? res.json() : null))
-            .then((data: CalendarEvent[] | null) => { if (data && !stale) setEvents(data); })
+            .then((data: CalendarEvent[] | null) => {
+                if (!data || stale) return;
+                setEvents(data);
+                const toOpen = pendingOpen.current && data.find((e) => e.id === pendingOpen.current);
+                if (toOpen) {
+                    pendingOpen.current = undefined;
+                    openEditEvent(toOpen);
+                }
+            })
             .catch(() => {});
         return () => { stale = true; };
     }, [workspaceId, pageId, year, month]);
@@ -253,6 +283,8 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
             allDay: e.allDay,
             color: e.color,
             pageId: e.page?.id ?? "",
+            remind: e.remindMinutes === null || e.remindMinutes === undefined ? "" : String(e.remindMinutes),
+            remindEveryone: e.remindEveryone ?? false,
         });
         setActiveEvent(e);
         setError(null);
@@ -268,7 +300,8 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
             startAt: new Date(form.startAt).toISOString(),
             endAt: form.endAt ? new Date(form.endAt).toISOString() : null,
         };
-        const body = { ...form, ...dates, pageId: form.pageId || null };
+        const { remind, ...fields } = form;
+        const body = { ...fields, ...dates, pageId: form.pageId || null, remindMinutes: remind === "" ? null : Number(remind) };
         // No calendário de uma página, um evento ligado a outra página sai da lista.
         const belongsHere = (ev: CalendarEvent) => !pageId || ev.page?.id === pageId;
         try {
@@ -506,6 +539,47 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                                         className="w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
                                     />
                                 </div>
+                            </div>
+
+                            {/* Lembrete no sino */}
+                            <div>
+                                <label htmlFor="event-remind" className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                                    Lembrete
+                                </label>
+                                <select
+                                    id="event-remind"
+                                    value={form.remind}
+                                    disabled={!canEdit}
+                                    onChange={(e) => setForm((f) => ({ ...f, remind: e.target.value }))}
+                                    className="w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+                                >
+                                    {/* Um valor salvo que não está na lista, vindo de outra versão, continua aparecendo. */}
+                                    {!REMIND_OPTIONS.some((o) => o.value === form.remind) && (
+                                        <option value={form.remind}>{form.remind} minutos antes</option>
+                                    )}
+                                    {REMIND_OPTIONS.map((o) => (
+                                        <option key={o.value} value={o.value}>{o.label}</option>
+                                    ))}
+                                </select>
+                                {form.remind !== "" && (
+                                    <label className="mt-2 flex cursor-pointer items-center gap-2">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.remindEveryone}
+                                            disabled={!canEdit}
+                                            onChange={(e) => setForm((f) => ({ ...f, remindEveryone: e.target.checked }))}
+                                            className="h-4 w-4 rounded border-neutral-300 accent-blue-600"
+                                        />
+                                        <span className="text-sm text-neutral-700 dark:text-neutral-300">Avisar todos os membros do workspace</span>
+                                    </label>
+                                )}
+                                <p className="mt-1 text-xs text-neutral-400">
+                                    {form.remind === ""
+                                        ? "Ninguém é avisado no sino."
+                                        : form.remindEveryone
+                                            ? "Todos os membros recebem o aviso no sino."
+                                            : "Só quem criou o evento recebe o aviso no sino."}
+                                </p>
                             </div>
 
                             {/* Página ligada */}

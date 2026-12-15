@@ -4,7 +4,9 @@ import { getCurrentWorkspaceId } from "@/lib/workspace";
 import { redirect } from "next/navigation";
 import { CalendarView } from "@/components/calendar/CalendarView";
 
-export default async function CalendarioPage() {
+/** `?mes=2026-12&evento=…` abre o mês e o evento, vindos do lembrete no sino. */
+export default async function CalendarioPage({ searchParams }: { searchParams: Promise<{ mes?: string; evento?: string }> }) {
+  const { mes, evento } = await searchParams;
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
@@ -31,6 +33,9 @@ export default async function CalendarioPage() {
         currentUserId={session.user.id}
         canEdit={canEdit}
         canModerate={membership.role === "OWNER" || membership.role === "ADMIN"}
+        initialMonth={mes}
+        openEventId={evento}
+        key={`${mes}-${evento}`}
       />
     </div>
   );

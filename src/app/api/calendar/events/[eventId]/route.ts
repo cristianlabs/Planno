@@ -1,6 +1,7 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { eventInclude, linkablePage, serializeEvent } from "@/lib/calendar";
+import { clearEventReminders } from "@/lib/event-reminders";
 import { prisma } from "@/lib/prisma";
 import { updateEventSchema } from "@/lib/validations/calendar";
 
@@ -36,6 +37,13 @@ export async function PATCH(
         include: eventInclude,
     });
 
+    // Mudou o horário ou o lembrete: o aviso antigo diria a hora errada, ou nem deveria existir.
+    const remindChanged =
+        updated.startAt.getTime() !== event.startAt.getTime() ||
+        updated.remindMinutes !== event.remindMinutes ||
+        updated.remindEveryone !== event.remindEveryone;
+    if (remindChanged) await clearEventReminders(eventId);
+
     return Response.json(serializeEvent(updated));
 }
 
@@ -58,6 +66,6 @@ export async function DELETE(
     const canDelete = event.createdById === session.user.id || ["OWNER", "ADMIN"].includes(member.role);
     if (!canDelete) return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    await prisma.calendarEvent.delete({ where: { id: eventId } });
+    await prisma.$transaction([prisma.calendarEvent.delete({ where: { id: eventId } }), clearEventReminders(eventId)]);
     return Response.json({ ok: true });
 }

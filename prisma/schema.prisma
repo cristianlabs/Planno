@@ -378,6 +378,10 @@ model CalendarEvent {
     endAt       DateTime? @map("end_at")
     allDay      Boolean   @default(false) @map("all_day")
     color       String    @default("blue")
+    /// Minutos antes do início para avisar no sino. null: sem lembrete.
+    remindMinutes  Int?    @map("remind_minutes")
+    /// O lembrete vai para todos os membros do workspace, e não só para quem criou o evento.
+    remindEveryone Boolean @default(false) @map("remind_everyone")
     workspaceId String    @map("workspace_id")
     workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
     pageId      String?   @map("page_id")

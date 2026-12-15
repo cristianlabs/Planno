@@ -42,7 +42,7 @@ export async function POST(req: Request) {
 
     const body = await readBody(req, createEventSchema);
     if (body.error) return body.error;
-    const { workspaceId, pageId, title, description, startAt, endAt, allDay, color } = body.data;
+    const { workspaceId, pageId, title, description, startAt, endAt, allDay, color, remindMinutes, remindEveryone } = body.data;
 
     const member = await prisma.workspaceMember.findUnique({
         where: { workspaceId_userId: { workspaceId, userId: session.user.id } },
@@ -61,6 +61,8 @@ export async function POST(req: Request) {
             endAt: endAt ?? null,
             allDay: allDay ?? false,
             color: color ?? "blue",
+            remindMinutes: remindMinutes ?? null,
+            remindEveryone: remindEveryone ?? false,
             workspaceId,
             pageId: pageId || null,
             createdById: session.user.id,
