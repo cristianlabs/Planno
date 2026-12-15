@@ -2,12 +2,12 @@
 
 import { useId, useState } from "react";
 import { DndContext, DragOverlay, type DragEndEvent } from "@dnd-kit/core";
-import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { clsx } from "clsx";
 import type { DbRow } from "@/types/database";
-import { SELECT_COLOR_CLASSES } from "@/types/database";
+import { SELECT_DOT_CLASSES } from "@/types/database";
 import { cardStatus, cellValue, isDoneColumn } from "@/lib/cards";
-import { DAY_NAMES, DayCell, MONTH_NAMES, dayKey, detectDay, monthCells, useCalendarSensors, useChipDrag } from "@/components/calendar/calendar-dnd";
+import { DAY_HEIGHT, DAY_NAMES, DayCell, DayDots, MONTH_NAMES, dayKey, dayTitle, detectDay, monthCells, useCalendarSensors, useChipDrag, useIsPhone } from "@/components/calendar/calendar-dnd";
 import type { DatabaseController } from "./useDatabase";
 
 /** Quantos cards cabem num dia antes do "+N mais". */
@@ -32,6 +32,9 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
     const [dragging, setDragging] = useState<string | null>(null);
     const sensors = useCalendarSensors();
     const dndId = useId();
+    const isPhone = useIsPhone();
+    /** No celular, o dia cuja lista aparece embaixo da grade. */
+    const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
 
     const dateProp = db.properties.find((p) => p.type === "DATE");
     const titleId = db.properties.find((p) => p.type === "TITLE")?.id ?? "";
@@ -72,6 +75,7 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
         const d = new Date(year, month + delta, 1);
         setYear(d.getFullYear());
         setMonth(d.getMonth());
+        setSelectedDay(1);
     }
 
     async function createCard(date: string, title: string) {
@@ -93,6 +97,12 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
         if (row && cellValue(row, dateId) !== date) void db.setCellValue(rowId, dateId, date);
     }
 
+    const shownDate = dayKey(year, month, Math.min(selectedDay, new Date(year, month + 1, 0).getDate()));
+    const shownDay = Number(shownDate.slice(8));
+    const statusDot = (row: DbRow) => {
+        const status = cardStatus(row, db.properties);
+        return (status && SELECT_DOT_CLASSES[status.color]) || "bg-neutral-400";
+    };
     const titleOf = (row: DbRow) => String(cellValue(row, titleId) ?? "") || "Sem título";
     const draggingRow = dragging ? db.rows.find((r) => r.id === dragging) : undefined;
 
@@ -107,7 +117,7 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
                     <ChevronRight className="h-4 w-4" />
                 </button>
                 <button
-                    onClick={() => { setYear(today.getFullYear()); setMonth(today.getMonth()); }}
+                    onClick={() => { setYear(today.getFullYear()); setMonth(today.getMonth()); setSelectedDay(today.getDate()); }}
                     className="rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                 >
                     Hoje
@@ -115,7 +125,8 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
                 <p className="text-xs text-neutral-400">
                     Pelo campo &ldquo;{dateProp.name}&rdquo;
                     {undated > 0 && ` · ${undated} ${undated === 1 ? "card sem data" : "cards sem data"}`}
-                    {canEdit && " · arraste para mudar a data, clique num dia para criar"}
+                    {canEdit && !isPhone && " · arraste para mudar a data, clique num dia para criar"}
+                    {isPhone && " · toque num dia para ver os cards"}
                 </p>
             </div>
 
@@ -135,12 +146,17 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
                 >
                     <div className="grid grid-cols-7 divide-x divide-y divide-neutral-100 dark:divide-neutral-800">
                         {monthCells(year, month).map((day, i) => {
-                            if (!day) return <div key={i} className="min-h-[90px] bg-neutral-50/50 dark:bg-neutral-900/20" />;
+                            if (!day) return <div key={i} className={clsx(DAY_HEIGHT, "bg-neutral-50/50 dark:bg-neutral-900/20")} />;
                             const date = dayKey(year, month, day);
                             const cards = byDay.get(date) ?? [];
                             const shown = expanded.has(date) ? cards : cards.slice(0, PER_DAY);
                             return (
-                                <DayCell key={i} date={date} onOpen={canEdit ? () => setAdding(date) : undefined}>
+                                <DayCell
+                                    key={i}
+                                    date={date}
+                                    selected={isPhone ? day === shownDay : undefined}
+                                    onOpen={isPhone ? () => setSelectedDay(day) : canEdit ? () => setAdding(date) : undefined}
+                                >
                                     <div
                                         className={clsx(
                                             "mb-1 flex h-6 w-6 items-center justify-center rounded-full text-sm font-medium",
@@ -149,6 +165,7 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
                                     >
                                         {day}
                                     </div>
+                                    {isPhone ? <DayDots colors={cards.map((row) => statusDot(row))} /> : (
                                     <div className="flex flex-col gap-0.5">
                                         {shown.map((row) => (
                                             <CardChip key={row.id} row={row} db={db} title={titleOf(row)} draggable={canEdit} onOpen={() => onOpenCard(row.id)} />
@@ -177,6 +194,7 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
                                             />
                                         )}
                                     </div>
+                                    )}
                                 </DayCell>
                             );
                         })}
@@ -190,6 +208,54 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
                     </DragOverlay>
                 </DndContext>
             </div>
+
+            {isPhone && (
+                <section aria-label="Cards do dia" className="flex flex-col gap-2">
+                    <h3 className="font-semibold">{dayTitle(shownDate)}</h3>
+                    {(byDay.get(shownDate) ?? []).map((row) => {
+                        const status = cardStatus(row, db.properties);
+                        return (
+                            <button
+                                key={row.id}
+                                onClick={() => onOpenCard(row.id)}
+                                className={clsx(
+                                    "flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-left text-sm font-medium dark:border-neutral-700 dark:bg-neutral-900",
+                                    status && isDoneColumn(status) && "text-neutral-400 line-through"
+                                )}
+                            >
+                                <span className={clsx("h-2 w-2 shrink-0 rounded-full", statusDot(row))} aria-hidden />
+                                <span className="min-w-0 flex-1">{titleOf(row)}</span>
+                                {status && <span className="shrink-0 text-xs font-normal text-neutral-400 no-underline">{status.name}</span>}
+                            </button>
+                        );
+                    })}
+                    {(byDay.get(shownDate) ?? []).length === 0 && adding !== shownDate && (
+                        <p className="py-2 text-center text-sm text-neutral-400">Nenhum card com prazo neste dia.</p>
+                    )}
+                    {canEdit && (adding === shownDate ? (
+                        <input
+                            autoFocus
+                            aria-label={`Nome do card para ${dayTitle(shownDate)}`}
+                            placeholder="Nome do card"
+                            enterKeyHint="done"
+                            onKeyDown={(e) => {
+                                if (e.key === "Escape") e.currentTarget.value = "";
+                                if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                            }}
+                            onBlur={(e) => void createCard(shownDate, e.currentTarget.value)}
+                            className="rounded-lg border border-blue-400 bg-white px-3 py-2.5 text-base outline-none dark:bg-neutral-900"
+                        />
+                    ) : (
+                        <button
+                            onClick={() => setAdding(shownDate)}
+                            className="flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                        >
+                            <Plus className="h-4 w-4" />
+                            Novo card neste dia
+                        </button>
+                    ))}
+                </section>
+            )}
         </div>
     );
 }
@@ -212,7 +278,7 @@ function CardChip({ row, db, title, draggable, onOpen }: { row: DbRow; db: Datab
             )}
         >
             {status && (
-                <span className={clsx("h-2 w-2 shrink-0 rounded-full", SELECT_COLOR_CLASSES[status.color]?.split(" ")[0] ?? "bg-neutral-300")} aria-hidden />
+                <span className={clsx("h-2 w-2 shrink-0 rounded-full", SELECT_DOT_CLASSES[status.color] ?? "bg-neutral-400")} aria-hidden />
             )}
             <span className="truncate">{title}</span>
         </button>

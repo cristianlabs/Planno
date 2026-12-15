@@ -83,6 +83,18 @@ export const SELECT_COLORS = [
     "blue", "green", "red", "yellow", "purple", "pink", "orange", "gray",
 ] as const;
 
+/** Bolinha da cor da opção, forte o bastante para aparecer sozinha nos temas claro e escuro. */
+export const SELECT_DOT_CLASSES: Record<string, string> = {
+    blue: "bg-blue-500",
+    green: "bg-green-500",
+    red: "bg-red-500",
+    yellow: "bg-yellow-400",
+    purple: "bg-purple-500",
+    pink: "bg-pink-500",
+    orange: "bg-orange-500",
+    gray: "bg-neutral-400",
+};
+
 export const SELECT_COLOR_CLASSES: Record<string, string> = {
     blue: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
     green: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",

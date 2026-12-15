@@ -117,3 +117,15 @@
         color: #171717;
     }
 }
+
+/*
+ * Celular: o iPhone aproxima a tela ao tocar num campo com letra menor que 16px, e não volta.
+ * Com 16px nos campos de toque isso não acontece, e o zoom com dois dedos continua livre.
+ */
+@media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    textarea,
+    select {
+        font-size: max(16px, 1em);
+    }
+}

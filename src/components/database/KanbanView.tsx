@@ -182,7 +182,8 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
             onDragEnd={onDragEnd}
             onDragCancel={stopDragging}
         >
-            <div className="flex items-start gap-3 overflow-x-auto pb-4">
+            {/* No celular, uma coluna por tela: o deslize para na próxima. Durante o arraste o encaixe sai, para não brigar com a rolagem automática. */}
+            <div className={clsx("flex items-start gap-3 overflow-x-auto pb-4", !draggingId && "snap-x snap-mandatory sm:snap-none")}>
                 {columns.map((column) => (
                     <Column
                         key={column.id}
@@ -210,7 +211,7 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
                     </Column>
                 ))}
                 {canEdit && (
-                    <div className="w-64 shrink-0">
+                    <div className={clsx(COLUMN_WIDTH, "shrink-0 snap-start")}>
                         <InlineAdd label="Adicionar coluna" onAdd={(name) => db.addOption(status, name)} />
                     </div>
                 )}
@@ -230,11 +231,14 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
     );
 }
 
+/** Quase a tela inteira no celular, para a próxima coluna aparecer na beirada. */
+const COLUMN_WIDTH = "w-[80vw] max-w-72 sm:w-64";
+
 function Column({ column, cardIds, menu, children }: { column: SelectOption; cardIds: string[]; menu: React.ReactNode; children: React.ReactNode }) {
     const { setNodeRef } = useDroppable({ id: column.id });
 
     return (
-        <section ref={setNodeRef} aria-label={column.name} className="flex w-64 shrink-0 flex-col gap-2 rounded-xl bg-neutral-100 p-2 dark:bg-neutral-900">
+        <section ref={setNodeRef} aria-label={column.name} className={clsx(COLUMN_WIDTH, "flex shrink-0 snap-start flex-col gap-2 rounded-xl bg-neutral-100 p-2 dark:bg-neutral-900")}>
             <h3 className="flex items-center gap-2 px-1 py-0.5">
                 <span className={clsx("truncate rounded px-2 py-0.5 text-xs font-medium", SELECT_COLOR_CLASSES[column.color] ?? SELECT_COLOR_CLASSES.gray)}>
                     {column.name}

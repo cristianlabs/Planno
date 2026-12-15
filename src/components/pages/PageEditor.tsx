@@ -53,6 +53,24 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
     const [db, setDb] = useState<DatabaseData | null>(database);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [showMoreMenu, setShowMoreMenu] = useState(false);
+    const moreMenuRef = useRef<HTMLDivElement>(null);
+
+    // O menu "…" fecha ao tocar ou clicar fora dele, e com Esc.
+    useEffect(() => {
+        if (!showMoreMenu) return;
+        function onPointerDown(e: PointerEvent) {
+            if (!moreMenuRef.current?.contains(e.target as Node)) setShowMoreMenu(false);
+        }
+        function onKeyDown(e: KeyboardEvent) {
+            if (e.key === "Escape") setShowMoreMenu(false);
+        }
+        document.addEventListener("pointerdown", onPointerDown);
+        document.addEventListener("keydown", onKeyDown);
+        return () => {
+            document.removeEventListener("pointerdown", onPointerDown);
+            document.removeEventListener("keydown", onKeyDown);
+        };
+    }, [showMoreMenu]);
     const [showPageCalendar, setShowPageCalendar] = useState((initialPage.eventCount ?? 0) > 0);
     const titleRef = useRef<HTMLDivElement>(null);
     const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -322,13 +340,13 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                     </>
                 )}
 
-                <div className="relative ml-auto">
-                    <Button variant="ghost" size="sm" onClick={() => setShowMoreMenu((v) => !v)}>
+                <div ref={moreMenuRef} className="relative ml-auto">
+                    <Button variant="ghost" size="sm" onClick={() => setShowMoreMenu((v) => !v)} aria-label="Mais opções" aria-expanded={showMoreMenu}>
                         <MoreHorizontal className="h-4 w-4 text-neutral-400" />
                     </Button>
 
                     {showMoreMenu && (
-                        <div className="absolute right-0 top-full z-50 mt-1 w-52 rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+                        <div className="absolute right-0 top-full z-50 mt-1 w-60 rounded-xl border text-left [&>button]:text-left border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
                             {canEdit && !page.isDatabase && (
                                 <button
                                     onClick={convertToDatabase}

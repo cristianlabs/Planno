@@ -5,7 +5,7 @@ import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus, X, Trash2, FileText, ArrowUpRight, SquareCheck, Square, Repeat } from "lucide-react";
 import { clsx } from "clsx";
-import { DAY_NAMES, DayCell, MONTH_NAMES, dayKey, detectDay, monthCells, pad, useCalendarSensors, useChipDrag } from "./calendar-dnd";
+import { DAY_HEIGHT, DAY_NAMES, DayCell, DayDots, MONTH_NAMES, dayKey, dayTitle, detectDay, monthCells, pad, useCalendarSensors, useChipDrag, useIsPhone } from "./calendar-dnd";
 
 interface LinkedPage {
     id: string;
@@ -185,6 +185,9 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
 
     const sensors = useCalendarSensors();
     const dndId = useId();
+    const isPhone = useIsPhone();
+    /** No celular, o dia cuja lista aparece embaixo da grade. */
+    const [selectedDay, setSelectedDay] = useState<number>(() => new Date().getDate());
 
     // As repetições não são arrastadas: mudar um dia só mudaria todos. Para mudar, abra o evento.
     const canDragEvent = (ev: CalendarEvent) => canEdit && !ev.repeat && (ev.createdBy.id === currentUserId || canModerate);
@@ -291,10 +294,12 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
     function prevMonth() {
         if (month === 0) { setMonth(11); setYear((y) => y - 1); }
         else setMonth((m) => m - 1);
+        setSelectedDay(1);
     }
     function nextMonth() {
         if (month === 11) { setMonth(0); setYear((y) => y + 1); }
         else setMonth((m) => m + 1);
+        setSelectedDay(1);
     }
 
     function openNewEvent(day: number) {
@@ -412,6 +417,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
 
     // Build calendar grid
     const cells = monthCells(year, month);
+    const shownDay = Math.min(selectedDay, new Date(year, month + 1, 0).getDate());
 
     const today = new Date();
 
@@ -443,7 +449,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                         <ChevronRight className="h-4 w-4" />
                     </button>
                     <button
-                        onClick={() => { setYear(today.getFullYear()); setMonth(today.getMonth()); }}
+                        onClick={() => { setYear(today.getFullYear()); setMonth(today.getMonth()); setSelectedDay(today.getDate()); }}
                         className="rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                     >
                         Hoje
@@ -480,7 +486,9 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                 </div>
             )}
             {canEdit && (
-                <p className="-mt-2 text-xs text-neutral-400">Arraste um evento ou card para outro dia para mudar a data.</p>
+                <p className="-mt-2 text-xs text-neutral-400">
+                    {isPhone ? "Toque num dia para ver os eventos e cards dele." : "Arraste um evento ou card para outro dia para mudar a data."}
+                </p>
             )}
 
             <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
@@ -497,14 +505,19 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                 <DndContext id={dndId} sensors={sensors} collisionDetection={detectDay} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
                 <div className="grid grid-cols-7 divide-x divide-y divide-neutral-100 dark:divide-neutral-800">
                     {cells.map((day, i) => {
-                        if (!day) return <div key={i} className="min-h-[90px] bg-neutral-50/50 dark:bg-neutral-900/20" />;
+                        if (!day) return <div key={i} className={clsx(DAY_HEIGHT, "bg-neutral-50/50 dark:bg-neutral-900/20")} />;
                         const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === day;
                         const dayEvents = eventsForDay(day);
                         const dayCards = cardsForDay(day);
                         const visibleCards = dayCards.slice(0, Math.max(0, 3 - dayEvents.length));
                         const hidden = Math.max(0, dayEvents.length - 3) + dayCards.length - visibleCards.length;
                         return (
-                            <DayCell key={i} date={dayKey(year, month, day)} onOpen={() => openNewEvent(day)}>
+                            <DayCell
+                                key={i}
+                                date={dayKey(year, month, day)}
+                                selected={isPhone ? day === shownDay : undefined}
+                                onOpen={() => (isPhone ? setSelectedDay(day) : openNewEvent(day))}
+                            >
                                 <div
                                     className={clsx(
                                         "mb-1 flex h-6 w-6 items-center justify-center rounded-full text-sm font-medium",
@@ -513,23 +526,27 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                                 >
                                     {day}
                                 </div>
-                                <div className="flex flex-col gap-0.5">
-                                    {dayEvents.slice(0, 3).map((ev) => (
-                                        <EventChip
-                                            key={`${ev.id}:${ev.startAt}`}
-                                            ev={ev}
-                                            draggable={canDragEvent(ev)}
-                                            showPageIcon={!pageId}
-                                            onOpen={() => { if (!justDragged.current) openEditEvent(ev); }}
-                                        />
-                                    ))}
-                                    {visibleCards.map((card) => (
-                                        <CardChip key={card.id} card={card} draggable={canEdit} wasDragged={() => justDragged.current} />
-                                    ))}
-                                    {hidden > 0 && (
-                                        <span className="px-1 text-[10px] text-neutral-400">+{hidden} mais</span>
-                                    )}
-                                </div>
+                                {isPhone ? (
+                                    <DayDots colors={[...dayEvents.map((ev) => colorDotOf(ev.color)), ...dayCards.map(() => "bg-neutral-400")]} />
+                                ) : (
+                                    <div className="flex flex-col gap-0.5">
+                                        {dayEvents.slice(0, 3).map((ev) => (
+                                            <EventChip
+                                                key={`${ev.id}:${ev.startAt}`}
+                                                ev={ev}
+                                                draggable={canDragEvent(ev)}
+                                                showPageIcon={!pageId}
+                                                onOpen={() => { if (!justDragged.current) openEditEvent(ev); }}
+                                            />
+                                        ))}
+                                        {visibleCards.map((card) => (
+                                            <CardChip key={card.id} card={card} draggable={canEdit} wasDragged={() => justDragged.current} />
+                                        ))}
+                                        {hidden > 0 && (
+                                            <span className="px-1 text-[10px] text-neutral-400">+{hidden} mais</span>
+                                        )}
+                                    </div>
+                                )}
                             </DayCell>
                         );
                     })}
@@ -538,23 +555,68 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
                 </DndContext>
             </div>
 
+            {isPhone && (
+                <section aria-label="Agenda do dia" className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                        <h3 className="min-w-0 font-semibold">{dayTitle(dayKey(year, month, shownDay))}</h3>
+                        {canEdit && (
+                            <button
+                                onClick={() => openNewEvent(shownDay)}
+                                className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Evento neste dia
+                            </button>
+                        )}
+                    </div>
+                    {eventsForDay(shownDay).map((ev) => (
+                        <button
+                            key={`${ev.id}:${ev.startAt}`}
+                            onClick={() => openEditEvent(ev)}
+                            className={clsx("flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium", colorClassOf(ev.color))}
+                        >
+                            {ev.repeat && <Repeat className="h-3.5 w-3.5 shrink-0 opacity-70" aria-label="Repete" />}
+                            <span className="min-w-0 flex-1">{ev.title}</span>
+                            <span className="shrink-0 text-xs opacity-70">{ev.allDay ? "Dia todo" : timeOf(ev.startAt)}</span>
+                        </button>
+                    ))}
+                    {cardsForDay(shownDay).map((card) => (
+                        <Link
+                            key={card.id}
+                            href={`/paginas/${card.page.id}?card=${card.id}`}
+                            className={clsx(
+                                "flex items-center gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-2.5 text-sm dark:border-neutral-700",
+                                card.done && "text-neutral-400 line-through"
+                            )}
+                        >
+                            {card.done ? <SquareCheck className="h-4 w-4 shrink-0 opacity-70" aria-hidden /> : <Square className="h-4 w-4 shrink-0 opacity-70" aria-hidden />}
+                            <span className="min-w-0 flex-1">{card.title}</span>
+                            <span className="max-w-[40%] shrink-0 truncate text-xs text-neutral-400 no-underline">{pageLabel(card.page)}</span>
+                        </Link>
+                    ))}
+                    {eventsForDay(shownDay).length === 0 && cardsForDay(shownDay).length === 0 && (
+                        <p className="py-3 text-center text-sm text-neutral-400">Nada neste dia.</p>
+                    )}
+                </section>
+            )}
+
             {/* Event form modal */}
             {showForm && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setShowForm(false)}>
                     <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
                     <div
-                        className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+                        className="relative z-10 flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-4 dark:border-neutral-800">
+                        <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-5 py-4 dark:border-neutral-800">
                             <h3 className="font-semibold">{activeEvent ? "Editar evento" : "Novo evento"}</h3>
-                            <button onClick={() => setShowForm(false)} className="rounded-lg p-1 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+                            <button onClick={() => setShowForm(false)} aria-label="Fechar" className="rounded-lg p-1 hover:bg-neutral-100 dark:hover:bg-neutral-800">
                                 <X className="h-4 w-4" />
                             </button>
                         </div>
 
-                        <div className="flex flex-col gap-4 p-5">
-                            {}
+                        {/* Mais alto que a tela do celular: o meio rola, o título e os botões ficam. */}
+                        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-5">
                             <div>
                                 <label className="mb-1 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Título *</label>
                                 <input
@@ -796,6 +858,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
     );
 }
 
+const colorDotOf = (color: string) => COLORS.find((c) => c.value === color)?.bg ?? "bg-blue-500";
 const colorClassOf = (color: string) => COLORS.find((c) => c.value === color)?.light ?? "bg-blue-100 text-blue-800";
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 

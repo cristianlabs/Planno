@@ -106,7 +106,7 @@ export default async function InicioPage() {
           Recentes
         </div>
         {recentPages.length === 0 ? (
-          <p className="text-sm text-neutral-400">Nenhuma página ainda. Crie uma na sidebar!</p>
+          <p className="text-sm text-neutral-400">Nenhuma página ainda. Crie uma em Páginas, no menu.</p>
         ) : (
           <div className="flex flex-col gap-1">
             {recentPages.map((page) => (

@@ -23,8 +23,9 @@ export function Tooltip({ content, children, side = "right" }: TooltipProps) {
         <div
             ref={ref}
             className="relative inline-flex"
-            onMouseEnter={() => setVisible(true)}
-            onMouseLeave={() => setVisible(false)}
+            // No toque não há "passar por cima": a dica ficaria presa na tela depois do toque.
+            onPointerEnter={(e) => { if (e.pointerType === "mouse") setVisible(true); }}
+            onPointerLeave={() => setVisible(false)}
         >
             {children}
             {visible && (
