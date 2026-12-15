@@ -39,6 +39,15 @@ export interface DbRow {
     /** O proprietário tirou o card do resumo semanal por e-mail. */
     hiddenFromDigest?: boolean;
     values: DbValue[];
+    /** Itens da checklist, em ordem. */
+    checklist?: ChecklistItem[];
+}
+
+export interface ChecklistItem {
+    id: string;
+    text: string;
+    done: boolean;
+    order: number;
 }
 
 export interface DbView {

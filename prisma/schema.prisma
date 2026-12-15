@@ -317,11 +317,26 @@ model DatabaseRow {
     values     DatabaseValue[]
     comments   Comment[]
     attachments Attachment[]
+    checklist  ChecklistItem[]
     createdAt  DateTime        @default(now()) @map("created_at")
     updatedAt  DateTime        @updatedAt @map("updated_at")
 
     @@index([databaseId, order])
     @@map("database_rows")
+}
+
+/// Item da checklist de um card. O card do quadro mostra quantos estão feitos.
+model ChecklistItem {
+    id        String      @id @default(cuid())
+    rowId     String      @map("row_id")
+    row       DatabaseRow @relation(fields: [rowId], references: [id], onDelete: Cascade)
+    text      String
+    done      Boolean     @default(false)
+    order     Float       @default(0)
+    createdAt DateTime    @default(now()) @map("created_at")
+
+    @@index([rowId, order])
+    @@map("checklist_items")
 }
 
 model DatabaseValue {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { DatabaseData, DbProperty, DbRow, DbView, Person, PropertyConfig, PropertyType, SelectOption } from "@/types/database";
+import type { ChecklistItem, DatabaseData, DbProperty, DbRow, DbView, Person, PropertyConfig, PropertyType, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
 import { applyOptionChange } from "@/lib/options";
 import type { OptionChange } from "@/lib/validations/database";
@@ -58,6 +58,11 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             return null;
         }
         return res.json();
+    }
+
+    /** Troca a checklist de um card na tela. */
+    function setChecklist(rowId: string, change: (items: ChecklistItem[]) => ChecklistItem[]) {
+        setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, checklist: change(r.checklist ?? []) } : r)));
     }
 
     function updateProperty(id: string, data: Partial<DbProperty>) {
@@ -118,6 +123,41 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             );
             const saved = await send<{ order?: number }>("PATCH", "/rows", { rowId, propertyId, value, ...neighbors });
             if (saved?.order !== undefined) setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, order: saved.order! } : r)));
+        },
+
+        /**
+         * Checklist do card. Tudo aparece na hora e volta ao que era se o servidor recusar. O item
+         * novo tem um id provisório ("tmp-…") até o servidor responder.
+         */
+        async addChecklistItem(rowId: string, text: string) {
+            const tempId = `tmp-${crypto.randomUUID()}`;
+            setChecklist(rowId, (items) => [...items, { id: tempId, text, done: false, order: (items.at(-1)?.order ?? -1) + 1 }]);
+            const saved = await send<ChecklistItem>("POST", `/rows/${rowId}/checklist`, { text });
+            setChecklist(rowId, (items) => (saved ? items.map((i) => (i.id === tempId ? saved : i)) : items.filter((i) => i.id !== tempId)));
+        },
+
+        async updateChecklistItem(rowId: string, item: ChecklistItem, data: Partial<Pick<ChecklistItem, "text" | "done">>) {
+            setChecklist(rowId, (items) => items.map((i) => (i.id === item.id ? { ...i, ...data } : i)));
+            const saved = await send<ChecklistItem>("PATCH", `/rows/${rowId}/checklist/${item.id}`, data);
+            if (!saved) setChecklist(rowId, (items) => items.map((i) => (i.id === item.id ? item : i)));
+        },
+
+        async deleteChecklistItem(rowId: string, item: ChecklistItem) {
+            setChecklist(rowId, (items) => items.filter((i) => i.id !== item.id));
+            const ok = await send("DELETE", `/rows/${rowId}/checklist/${item.id}`);
+            if (!ok) setChecklist(rowId, (items) => [...items, item].sort((a, b) => a.order - b.order));
+        },
+
+        /** `items` é a lista já na nova ordem. Só o item movido é gravado, entre os vizinhos. */
+        async moveChecklistItem(rowId: string, items: ChecklistItem[], itemId: string) {
+            const index = items.findIndex((i) => i.id === itemId);
+            const before = items[index - 1]?.order;
+            const after = items[index + 1]?.order;
+            const order = before === undefined ? (after ?? 0) - 1 : after === undefined ? before + 1 : (before + after) / 2;
+            const old = rows.find((r) => r.id === rowId)?.checklist ?? [];
+            setChecklist(rowId, () => items.map((i) => (i.id === itemId ? { ...i, order } : i)));
+            const saved = await send<ChecklistItem>("PATCH", `/rows/${rowId}/checklist/${itemId}`, { order });
+            if (!saved) setChecklist(rowId, () => old);
         },
 
         async addProperty(name = "Propriedade", type: PropertyType = "TEXT") {

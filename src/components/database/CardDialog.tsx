@@ -6,6 +6,7 @@ import { MailX, Trash2, UserPlus, X } from "lucide-react";
 import type { DbRow } from "@/types/database";
 import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { CardAttachments } from "./CardAttachments";
+import { CardChecklist } from "./CardChecklist";
 import { CellRenderer } from "./CellRenderer";
 import { cellValue } from "@/lib/cards";
 import type { DatabaseController } from "./useDatabase";
@@ -102,6 +103,7 @@ export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClos
                     </p>
                 )}
 
+                <CardChecklist db={db} row={row} canEdit={canEdit} />
                 <CardAttachments pageId={comments.pageId} rowId={row.id} canEdit={canEdit} />
                 <CommentsPanel {...comments} rowId={row.id} />
             </div>
