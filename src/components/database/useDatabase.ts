@@ -105,6 +105,13 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             if (!saved) setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, hiddenFromDigest: !hiddenFromDigest } : r)));
         },
 
+        /** Duplica o card; a cópia entra logo abaixo dele, como o servidor a posicionou. */
+        async duplicateRow(rowId: string) {
+            const copy = await send<DbRow>("POST", `/rows/${rowId}/duplicate`);
+            if (copy) setRows((prev) => [...prev, copy].sort((a, b) => a.order - b.order));
+            return copy;
+        },
+
         deleteRow(rowId: string) {
             setRows((prev) => prev.filter((r) => r.id !== rowId));
             return send("DELETE", `/rows/${rowId}`);

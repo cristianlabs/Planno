@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 import type { DbRow } from "@/types/database";
 import { CellRenderer } from "./CellRenderer";
 import { PropertyHeader } from "./PropertyMenu";
@@ -91,7 +91,18 @@ export function TableView({ db, rows, canEdit }: TableViewProps) {
                                     />
                                     {canEdit && (
                                         <button
+                                            onClick={() => db.duplicateRow(row.id)}
+                                            aria-label="Duplicar linha"
+                                            title="Duplicar linha"
+                                            className="shrink-0 rounded p-0.5 text-neutral-300 hover:text-neutral-600 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
+                                        >
+                                            <Copy className="h-3.5 w-3.5" />
+                                        </button>
+                                    )}
+                                    {canEdit && (
+                                        <button
                                             onClick={() => db.deleteRow(row.id)}
+                                            aria-label="Excluir linha"
                                             className={clsx(
                                                 "shrink-0 rounded p-0.5 text-neutral-300 hover:text-red-500 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                                             )}

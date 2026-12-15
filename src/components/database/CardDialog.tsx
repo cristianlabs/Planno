@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { MailX, Trash2, UserPlus, X } from "lucide-react";
+import { Copy, MailX, Trash2, UserPlus, X } from "lucide-react";
 import type { DbRow } from "@/types/database";
 import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { CardAttachments } from "./CardAttachments";
@@ -48,6 +48,11 @@ export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClos
                 className="w-full max-w-xl rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
             >
                 <div className="mb-4 flex justify-end gap-1">
+                    {canEdit && (
+                        <button onClick={() => db.duplicateRow(row.id)} aria-label="Duplicar card" title="Duplicar card" className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800">
+                            <Copy className="h-4 w-4" />
+                        </button>
+                    )}
                     {canEdit && (
                         <button onClick={deleteCard} aria-label="Excluir card" className="rounded-lg p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/30">
                             <Trash2 className="h-4 w-4" />

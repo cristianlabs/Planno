@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays } from "lucide-react";
+import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy } from "lucide-react";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -54,7 +54,7 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
     const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     /** Título digitado que ainda espera a pausa de digitação para ser salvo. */
     const pendingTitle = useRef<string | null>(null);
-    const { updatePage } = usePagesStore();
+    const { updatePage, setPages } = usePagesStore();
     const setCurrentWorkspace = useWorkspaceStore((s) => s.setCurrentWorkspace);
     const comments = {
         pageId: page.id,
@@ -170,6 +170,30 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
         URL.revokeObjectURL(url);
     }
 
+    const [duplicating, setDuplicating] = useState(false);
+
+    /** Duplica a página (com as subpáginas) e abre a cópia. */
+    async function duplicatePage() {
+        setShowMoreMenu(false);
+        if (duplicating) return;
+        setDuplicating(true);
+        // O título digitado há pouco entra na cópia.
+        if (pendingTitle.current !== null) {
+            const title = pendingTitle.current;
+            pendingTitle.current = null;
+            if (saveTimeout.current) clearTimeout(saveTimeout.current);
+            await patch({ title });
+        }
+        const res = await fetch(`/api/pages/${page.id}/duplicate`, { method: "POST" }).catch(() => null);
+        const body = res ? await res.json().catch(() => ({})) : {};
+        setDuplicating(false);
+        if (!res?.ok) return alert(body.error ?? "Não foi possível duplicar a página.");
+        // A lista é recarregada para trazer também as subpáginas copiadas.
+        const list = await fetch(`/api/pages?workspaceId=${workspaceId}`).catch(() => null);
+        if (list?.ok) setPages(await list.json());
+        router.push(`/paginas/${body.id}`);
+    }
+
     async function convertToDatabase() {
         setShowMoreMenu(false);
         const res = await fetch(`/api/pages/${page.id}/database`, { method: "POST" });
@@ -275,6 +299,16 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                                 >
                                     <Database className="h-4 w-4 text-neutral-500" />
                                     Converter em banco de dados
+                                </button>
+                            )}
+                            {canEdit && (
+                                <button
+                                    onClick={duplicatePage}
+                                    disabled={duplicating}
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800"
+                                >
+                                    <Copy className="h-4 w-4 text-neutral-500" />
+                                    Duplicar página
                                 </button>
                             )}
                             {!page.isDatabase && (

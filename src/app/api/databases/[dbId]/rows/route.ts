@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { renumberRows as renumber } from "@/lib/duplicate";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
@@ -51,14 +52,6 @@ async function positionFor(tx: Tx, dbId: string, rowId: string, afterId?: string
     if (high === undefined) return low + 1;
     const middle = (low + high) / 2;
     return middle > low && middle < high ? middle : null;
-}
-
-/** Renumera os cards da tabela (0, 1, 2…), mantendo a ordem. Só acontece quando acaba o espaço entre dois. */
-function renumber(tx: Tx, dbId: string) {
-    return tx.$executeRaw`
-        UPDATE database_rows r SET "order" = n.pos
-        FROM (SELECT id, row_number() OVER (ORDER BY "order", id) - 1 AS pos FROM database_rows WHERE database_id = ${dbId}) n
-        WHERE r.id = n.id`;
 }
 
 async function getDatabase(dbId: string, userId: string) {
