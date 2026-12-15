@@ -1,11 +1,17 @@
 import type { EditorNode } from "@/lib/markdown";
 
+export const SEARCH_KINDS = ["page", "card", "event", "comment"] as const;
+export type SearchKind = (typeof SEARCH_KINDS)[number];
+
 export interface SearchResult {
+    kind: SearchKind;
     href: string;
     title: string;
     icon: string | null;
     /** Nome do quadro, quando o resultado é um card. */
     board?: string;
+    /** Linha curta ao lado do título: a data do evento, quem comentou. */
+    detail?: string;
     /** Trecho do texto em que a busca foi encontrada. */
     snippet?: { before: string; match: string; after: string };
 }

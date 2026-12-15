@@ -2,9 +2,12 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { CheckSquare, FileText, Search } from "lucide-react";
+import { CalendarDays, CheckSquare, FileText, MessageSquare, Search } from "lucide-react";
 import { clsx } from "clsx";
-import type { SearchResult } from "@/lib/search";
+import type { SearchKind, SearchResult } from "@/lib/search";
+
+const GROUP_LABELS: Record<SearchKind, string> = { page: "Páginas", card: "Cards", event: "Eventos", comment: "Comentários" };
+const KIND_ICONS = { card: CheckSquare, event: CalendarDays, comment: MessageSquare } as const;
 
 interface SearchModalProps {
     open: boolean;
@@ -99,7 +102,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                         value={query}
                         onChange={onInput}
                         onKeyDown={onKeyDown}
-                        placeholder="Buscar páginas e cards…"
+                        placeholder="Buscar páginas, cards, eventos e comentários…"
                         className="flex-1 bg-transparent text-base text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
                     />
                     {loading && (
@@ -122,40 +125,50 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                             Digite pelo menos 2 caracteres para buscar
                         </p>
                     )}
-                    {results.map((result, i) => (
-                        <button
-                            key={result.href}
-                            ref={(el) => { if (i === selected) el?.scrollIntoView({ block: "nearest" }); }}
-                            onClick={() => navigate(result.href)}
-                            className={clsx(
-                                "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
-                                i === selected
-                                    ? "bg-blue-50 dark:bg-blue-950/50"
-                                    : "hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                            )}
-                        >
-                            <span className="text-lg">
-                                {result.board !== undefined
-                                    ? <CheckSquare className="h-4 w-4 text-neutral-400" />
-                                    : result.icon ?? <FileText className="h-4 w-4 text-neutral-400" />}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                                    {result.title}
-                                </span>
-                                {result.snippet && (
-                                    <span className="block truncate text-xs text-neutral-500">
-                                        {result.snippet.before}
-                                        <mark className="rounded bg-yellow-200 text-neutral-900">{result.snippet.match}</mark>
-                                        {result.snippet.after}
-                                    </span>
+                    {results.map((result, i) => {
+                        const Icon = result.kind === "page" ? null : KIND_ICONS[result.kind];
+                        const side = result.kind === "card" ? result.board || "Sem título" : result.detail;
+                        return (
+                            <div key={`${result.kind}:${result.href}:${i}`}>
+                                {result.kind !== results[i - 1]?.kind && (
+                                    <p className="px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                                        {GROUP_LABELS[result.kind]}
+                                    </p>
                                 )}
-                            </span>
-                            {result.board !== undefined && (
-                                <span className="max-w-32 truncate text-xs text-neutral-400">{result.board || "Sem título"}</span>
-                            )}
-                        </button>
-                    ))}
+                                <button
+                                    ref={(el) => { if (i === selected) el?.scrollIntoView({ block: "nearest" }); }}
+                                    onClick={() => navigate(result.href)}
+                                    className={clsx(
+                                        "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
+                                        i === selected
+                                            ? "bg-blue-50 dark:bg-blue-950/50"
+                                            : "hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                                    )}
+                                >
+                                    <span className="text-lg">
+                                        {Icon
+                                            ? <Icon className="h-4 w-4 text-neutral-400" />
+                                            : result.icon ?? <FileText className="h-4 w-4 text-neutral-400" />}
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                                            {result.title}
+                                        </span>
+                                        {result.snippet && (
+                                            <span className="block truncate text-xs text-neutral-500">
+                                                {result.snippet.before}
+                                                <mark className="rounded bg-yellow-200 text-neutral-900">{result.snippet.match}</mark>
+                                                {result.snippet.after}
+                                            </span>
+                                        )}
+                                    </span>
+                                    {side && (
+                                        <span className="max-w-52 shrink-0 truncate text-xs text-neutral-400">{side}</span>
+                                    )}
+                                </button>
+                            </div>
+                        );
+                    })}
                 </div>
 
                 {/* Footer hint */}
