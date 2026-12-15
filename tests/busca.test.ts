@@ -113,4 +113,38 @@ describe("busca", () => {
         expect(results.filter((r) => r.kind === "event")).toHaveLength(8);
         expect(results.filter((r) => r.kind === "page")).toHaveLength(1);
     });
+
+    it("encontra cards pelo texto da checklist, com o trecho e o link do card", async () => {
+        const { page: board, rows } = await makeBoard(ana.workspace.id, ana.user, 2);
+        await prisma.checklistItem.createMany({
+            data: [
+                { rowId: rows[1].id, text: "Ligar para a gráfica", order: 1 },
+                { rowId: rows[1].id, text: "Revisar a gráfica de novo", order: 2 },
+            ],
+        });
+        const results = await find("grafica");
+        // Dois itens no mesmo card: o card aparece uma vez só.
+        expect(results).toHaveLength(1);
+        expect(results[0]).toMatchObject({ kind: "card", title: "Card 1", href: `/paginas/${board.id}?card=${rows[1].id}`, snippet: { match: "gráfica" } });
+    });
+
+    it("se o título do card também combina, ele vem primeiro e sem trecho", async () => {
+        const { db, title } = await makeBoard(ana.workspace.id, ana.user);
+        const other = await prisma.databaseRow.create({ data: { databaseId: db.id, order: 0, values: { create: [{ propertyId: title.id, value: "Outro" }] } } });
+        const row = await prisma.databaseRow.create({ data: { databaseId: db.id, order: 1, values: { create: [{ propertyId: title.id, value: "Gráfica nova" }] } } });
+        await prisma.checklistItem.create({ data: { rowId: row.id, text: "Escolher a gráfica" } });
+        await prisma.checklistItem.create({ data: { rowId: other.id, text: "Pagar a gráfica" } });
+        const results = await find("grafica");
+        expect(results.map((r) => [r.title, r.snippet?.match])).toEqual([["Gráfica nova", undefined], ["Outro", "gráfica"]]);
+    });
+
+    it("checklist de card em outro workspace, ou em quadro na lixeira, não aparece", async () => {
+        const bruno = await makeUser("Bruno");
+        const theirs = await makeBoard(bruno.workspace.id, bruno.user, 1);
+        await prisma.checklistItem.create({ data: { rowId: theirs.rows[0].id, text: "segredo do bruno" } });
+        const mine = await makeBoard(ana.workspace.id, ana.user, 1);
+        await prisma.checklistItem.create({ data: { rowId: mine.rows[0].id, text: "segredo da lixeira" } });
+        await prisma.page.update({ where: { id: mine.page.id }, data: { deleted: true } });
+        expect(await find("segredo")).toEqual([]);
+    });
 });

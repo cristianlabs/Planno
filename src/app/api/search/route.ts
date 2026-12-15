@@ -66,7 +66,7 @@ function when(d: Date, allDay: boolean, now: Date) {
     }).format(d);
 }
 
-/** Busca em páginas, cards, eventos do calendário e comentários, nos workspaces da pessoa. */
+/** Busca em páginas, cards (com a checklist), eventos do calendário e comentários, nos workspaces da pessoa. */
 export async function GET(req: Request) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
@@ -95,18 +95,24 @@ export async function GET(req: Request) {
             LIMIT ${LIMIT}`,
         prisma.$queryRaw<CardMatch[]>`
             SELECT * FROM (
-                SELECT DISTINCT ON (r.id) r.id, p.id AS "pageId", p.title AS board, v.value #>> '{}' AS text,
-                    prop.type = 'TITLE' AS "inTitle", r.updated_at,
+                SELECT DISTINCT ON (r.id) r.id, p.id AS "pageId", p.title AS board, h.text, h."inTitle", r.updated_at,
                     (SELECT tv.value #>> '{}' FROM database_values tv JOIN database_properties tp ON tp.id = tv.property_id
                      WHERE tv.row_id = r.id AND tp.type = 'TITLE' LIMIT 1) AS title
-                FROM database_values v
-                JOIN database_properties prop ON prop.id = v.property_id AND prop.type IN ('TITLE', 'TEXT', 'URL', 'EMAIL')
-                JOIN database_rows r ON r.id = v.row_id
+                FROM (
+                    -- Campos de texto do card e itens da checklist; num mesmo card, vale primeiro o título, depois os campos.
+                    SELECT v.row_id, v.value #>> '{}' AS text, prop.type = 'TITLE' AS "inTitle", 0 AS rank
+                    FROM database_values v
+                    JOIN database_properties prop ON prop.id = v.property_id AND prop.type IN ('TITLE', 'TEXT', 'URL', 'EMAIL')
+                    WHERE ${contains(Prisma.sql`v.value #>> '{}'`)}
+                    UNION ALL
+                    SELECT ci.row_id, ci.text, false, 1 FROM checklist_items ci
+                    WHERE ${contains(Prisma.sql`ci.text`)}
+                ) h
+                JOIN database_rows r ON r.id = h.row_id
                 JOIN databases d ON d.id = r.database_id
                 JOIN pages p ON p.id = d.page_id AND NOT p.deleted AND NOT p.archived
                 JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ${userId}
-                WHERE ${contains(Prisma.sql`v.value #>> '{}'`)}
-                ORDER BY r.id, "inTitle" DESC
+                ORDER BY r.id, h."inTitle" DESC, h.rank
             ) found
             ORDER BY "inTitle" DESC, updated_at DESC
             LIMIT ${LIMIT}`,
