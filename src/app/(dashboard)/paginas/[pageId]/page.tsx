@@ -47,6 +47,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
           favorite: page.favorites.length > 0,
           archived: page.archived,
           isDatabase: page.isDatabase,
+          shareToken: page.shareToken,
           eventCount: page._count.calendarEvents,
         }}
         canEdit={canEdit}

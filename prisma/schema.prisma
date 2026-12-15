@@ -194,6 +194,8 @@ model Page {
     deleted    Boolean   @default(false)
     isDatabase Boolean   @default(false) @map("is_database")
     deletedAt  DateTime? @map("deleted_at")
+    /// Código do link público (/p/<código>), que qualquer pessoa abre sem entrar. null: a página não está publicada.
+    shareToken String?   @unique @map("share_token")
 
     workspaceId String    @map("workspace_id")
     workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

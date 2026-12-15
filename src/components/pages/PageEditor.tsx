@@ -12,6 +12,7 @@ import { TiptapEditor } from "@/components/editor/TiptapEditor";
 import { DatabasePage } from "@/components/database/DatabasePage";
 import { CommentsPanel } from "@/components/comments/CommentsPanel";
 import { CalendarView } from "@/components/calendar/CalendarView";
+import { SharePanel } from "./SharePanel";
 import type { DatabaseData } from "@/types/database";
 
 interface WorkspaceMember {
@@ -27,6 +28,8 @@ interface PageEditorProps {
         favorite: boolean;
         archived: boolean;
         isDatabase: boolean;
+        /** Código do link público, se a página está publicada. */
+        shareToken?: string | null;
         /** Eventos do calendário ligados a esta página. Com algum, o calendário da página já abre visível. */
         eventCount?: number;
     };
@@ -282,6 +285,12 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                                 <Trash2 className="h-4 w-4 text-neutral-400" />
                             </Button>
                         </Tooltip>
+
+                        <SharePanel
+                            pageId={page.id}
+                            shareToken={page.shareToken ?? null}
+                            onChange={(shareToken) => setPage((p) => ({ ...p, shareToken }))}
+                        />
                     </>
                 )}
 

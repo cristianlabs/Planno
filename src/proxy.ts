@@ -5,6 +5,8 @@ const PUBLIC_PATHS = [
     "/login", "/cadastro", "/convite", "/recuperar-senha", "/redefinir-senha", "/api/users", "/api/auth", "/api/password-reset",
     // O resumo semanal confere o CRON_SECRET na própria rota.
     "/api/cron",
+    // Páginas publicadas: o código do link é a permissão.
+    "/p/", "/api/public/",
 ];
 
 export default auth((req) => {
