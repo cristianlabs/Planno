@@ -14,7 +14,7 @@ import { SELECT_COLOR_CLASSES } from "@/types/database";
 import { Avatar } from "@/components/ui/Avatar";
 import { ColumnMenu } from "./ColumnMenu";
 import { formatDate, selectedPeople } from "./CellRenderer";
-import { cellValue } from "@/lib/cards";
+import { CARDS_PER_PAGE, cellValue, splitColumn } from "@/lib/cards";
 import type { DatabaseController } from "./useDatabase";
 import { clsx } from "clsx";
 
@@ -94,6 +94,11 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
     const [draft, setDraft] = useState<Board | null>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
 
+    /** Quantos cards cada coluna mostra, depois de "Ver mais". */
+    const [limits, setLimits] = useState<Record<string, number>>({});
+    /** Cards arrastados nesta tela: ficam à vista onde foram soltos, mesmo além do limite da coluna. */
+    const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
+
     const { hold } = db;
     useEffect(() => (draggingId ? hold() : undefined), [draggingId, hold]);
 
@@ -103,6 +108,9 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
     const rowsById = new Map(db.rows.map((r) => [r.id, r]));
     const titleId = db.properties.find((p) => p.type === "TITLE")?.id ?? "";
     const draggingRow = draggingId ? rowsById.get(draggingId) : undefined;
+
+    const keepVisible = new Set([...db.created, ...moved]);
+    const split = (column: string, ids: string[]) => splitColumn(ids, limits[column] ?? CARDS_PER_PAGE, keepVisible);
 
     const columns = [
         ...options,
@@ -138,7 +146,11 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
             const to = columnOf(prev, overId);
             if (!from || !to || from === to) return prev;
             const target = [...prev[to]];
-            target.splice(overId === to ? target.length : target.indexOf(overId), 0, rowId);
+            // Solto no espaço vazio da coluna, entra depois do último card à vista, e não dos que estão em "Ver mais".
+            const { top, bottom } = split(to, target);
+            const last = bottom.at(-1) ?? top.at(-1);
+            const end = last ? target.indexOf(last) + 1 : 0;
+            target.splice(overId === to ? end : target.indexOf(overId), 0, rowId);
             return { ...prev, [from]: prev[from].filter((id) => id !== rowId), [to]: target };
         });
     }
@@ -175,44 +187,64 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
         ]);
     }
 
+    function renderCard(id: string) {
+        const row = rowsById.get(id);
+        return row && (
+            <SortableCard key={id} id={id} canEdit={canEdit} onOpen={() => onOpenCard(id)}>
+                <CardFace db={db} row={row} titleId={titleId} />
+            </SortableCard>
+        );
+    }
+
     return (
         <DndContext
             id={dndId}
             sensors={sensors}
             collisionDetection={detectCollision}
-            onDragStart={({ active }) => { setDraft(board); setDraggingId(String(active.id)); }}
+            onDragStart={({ active }) => {
+                setDraft(board);
+                setDraggingId(String(active.id));
+                setMoved((prev) => new Set(prev).add(String(active.id)));
+            }}
             onDragOver={onDragOver}
             onDragEnd={onDragEnd}
             onDragCancel={stopDragging}
         >
             {/* No celular, uma coluna por tela: o deslize para na próxima. Durante o arraste o encaixe sai, para não brigar com a rolagem automática. */}
             <div className={clsx("flex items-start gap-3 overflow-x-auto pb-4", !draggingId && "snap-x snap-mandatory sm:snap-none")}>
-                {columns.map((column) => (
-                    <Column
-                        key={column.id}
-                        column={column}
-                        cardIds={board[column.id]}
-                        menu={canEdit && column.id !== NO_STATUS && (
-                            <ColumnMenu
-                                column={column}
-                                isFirst={options[0]?.id === column.id}
-                                isLast={options[options.length - 1]?.id === column.id}
-                                cardCount={fullBoard[column.id].length}
-                                onChange={(change) => db.changeOption(status.id, change)}
-                            />
-                        )}
-                    >
-                        {board[column.id].map((id) => {
-                            const row = rowsById.get(id);
-                            return row && (
-                                <SortableCard key={id} id={id} canEdit={canEdit} onOpen={() => onOpenCard(id)}>
-                                    <CardFace db={db} row={row} titleId={titleId} />
-                                </SortableCard>
-                            );
-                        })}
-                        {canEdit && <InlineAdd label="Adicionar card" onAdd={(title) => addCard(column.id, title)} />}
-                    </Column>
-                ))}
+                {columns.map((column) => {
+                    const { top, bottom, hidden } = split(column.id, board[column.id]);
+                    return (
+                        <Column
+                            key={column.id}
+                            column={column}
+                            cardIds={[...top, ...bottom]}
+                            total={board[column.id].length}
+                            menu={canEdit && column.id !== NO_STATUS && (
+                                <ColumnMenu
+                                    column={column}
+                                    isFirst={options[0]?.id === column.id}
+                                    isLast={options[options.length - 1]?.id === column.id}
+                                    cardCount={fullBoard[column.id].length}
+                                    onChange={(change) => db.changeOption(status.id, change)}
+                                />
+                            )}
+                        >
+                            {top.map(renderCard)}
+                            {hidden > 0 && (
+                                <button
+                                    onClick={() => setLimits((prev) => ({ ...prev, [column.id]: (prev[column.id] ?? CARDS_PER_PAGE) + CARDS_PER_PAGE }))}
+                                    aria-label={`Ver mais cards de ${column.name}, ${hidden} ocultos`}
+                                    className="w-full rounded-lg px-2 py-1.5 text-xs font-medium text-blue-600 hover:bg-neutral-200 dark:text-blue-400 dark:hover:bg-neutral-800"
+                                >
+                                    Ver mais ({hidden})
+                                </button>
+                            )}
+                            {bottom.map(renderCard)}
+                            {canEdit && <InlineAdd label="Adicionar card" onAdd={(title) => addCard(column.id, title)} />}
+                        </Column>
+                    );
+                })}
                 {canEdit && (
                     <div className={clsx(COLUMN_WIDTH, "shrink-0 snap-start")}>
                         <InlineAdd label="Adicionar coluna" onAdd={(name) => db.addOption(status, name)} />
@@ -237,7 +269,17 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
 /** Quase a tela inteira no celular, para a próxima coluna aparecer na beirada. */
 const COLUMN_WIDTH = "w-[80vw] max-w-72 sm:w-64";
 
-function Column({ column, cardIds, menu, children }: { column: SelectOption; cardIds: string[]; menu: React.ReactNode; children: React.ReactNode }) {
+interface ColumnProps {
+    column: SelectOption;
+    /** Só os cards à vista. */
+    cardIds: string[];
+    /** Todos os cards da coluna, contando os que estão em "Ver mais". */
+    total: number;
+    menu: React.ReactNode;
+    children: React.ReactNode;
+}
+
+function Column({ column, cardIds, total, menu, children }: ColumnProps) {
     const { setNodeRef } = useDroppable({ id: column.id });
 
     return (
@@ -246,7 +288,7 @@ function Column({ column, cardIds, menu, children }: { column: SelectOption; car
                 <span className={clsx("truncate rounded px-2 py-0.5 text-xs font-medium", SELECT_COLOR_CLASSES[column.color] ?? SELECT_COLOR_CLASSES.gray)}>
                     {column.name}
                 </span>
-                <span className="text-xs text-neutral-400">{cardIds.length}</span>
+                <span className="text-xs text-neutral-400">{total}</span>
                 {menu}
             </h3>
             <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>

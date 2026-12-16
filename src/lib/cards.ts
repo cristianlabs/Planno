@@ -31,3 +31,22 @@ export function localDate(days = 0) {
     date.setUTCDate(date.getUTCDate() + days);
     return date.toISOString().slice(0, 10);
 }
+
+/** Cards que cada coluna do quadro mostra de início, e quantos "Ver mais" acrescenta. */
+export const CARDS_PER_PAGE = 20;
+
+/**
+ * Divide os cards de uma coluna: `top` são os primeiros `limit`, e `hidden`, quantos ficam em "Ver mais".
+ * Os de `keep` aparecem sempre e não contam no limite; os que vêm depois dos ocultos vão em `bottom`.
+ */
+export function splitColumn(ids: string[], limit: number, keep: ReadonlySet<string>) {
+    const top: string[] = [];
+    const bottom: string[] = [];
+    let counted = 0;
+    let hidden = 0;
+    for (const id of ids) {
+        if (!keep.has(id) && counted++ >= limit) hidden++;
+        else (hidden > 0 ? bottom : top).push(id);
+    }
+    return { top, bottom, hidden };
+}
