@@ -109,7 +109,7 @@ export async function pageTree(tx: Tx, rootId: string, limit = MAX_DUPLICATE_PAG
 }
 
 /**
- * Duplica a página com o texto, a tabela ou o quadro (campos, visões e cards) e as subpáginas.
+ * Duplica a página com o texto, a tabela ou o quadro (campos, visões, filtros salvos e cards) e as subpáginas.
  * A cópia fica ao lado da original, com "(cópia)" no título. Comentários, favoritos e eventos
  * ligados à página não vão junto. Devolve o id da cópia.
  */
@@ -124,6 +124,7 @@ export async function duplicatePage(tx: Tx, rootId: string, userId: string) {
                 select: {
                     properties: { select: { id: true, name: true, type: true, order: true, config: true } },
                     views: { select: { name: true, type: true, order: true, config: true } },
+                    savedFilters: { select: { name: true, person: true, tag: true, due: true, createdAt: true } },
                     rows: { where: { deletedAt: null }, select: rowToCopy },
                 },
             },
@@ -160,6 +161,7 @@ export async function duplicatePage(tx: Tx, rootId: string, userId: string) {
                 pageId: newIds.get(id)!,
                 properties: { createMany: { data: db.properties.map((p) => ({ ...p, id: propertyIds.get(p.id), config: json(p.config) })) } },
                 views: { createMany: { data: db.views.map((v) => ({ ...v, config: json(v.config) })) } },
+                savedFilters: { createMany: { data: db.savedFilters } },
             },
             select: { id: true },
         });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { DbRow } from "@/types/database";
+import type { DbRow, FilterCriteria } from "@/types/database";
 import { cardDueDate, cardStatus, cellValue, isDoneColumn, localDate } from "@/lib/cards";
 import { selectedPeople } from "./CellRenderer";
 import type { DatabaseController } from "./useDatabase";
@@ -9,8 +9,9 @@ import type { DatabaseController } from "./useDatabase";
 /** Valor usado para "sem responsável" e "sem prazo". */
 export const NONE = "none";
 
-const NO_FILTERS = { person: "", tag: "", due: "" };
-export type Filters = typeof NO_FILTERS;
+const NO_FILTERS: FilterCriteria = { person: "", tag: "", due: "" };
+
+export const sameFilters = (a: FilterCriteria, b: FilterCriteria) => a.person === b.person && a.tag === b.tag && a.due === b.due;
 
 export function useFilters(db: DatabaseController) {
     const [filters, setFilters] = useState(NO_FILTERS);
@@ -19,7 +20,7 @@ export function useFilters(db: DatabaseController) {
     const [known, setKnown] = useState<Set<string>>(new Set());
     const active = Object.values(filters).some(Boolean);
 
-    function change(next: Filters) {
+    function change(next: FilterCriteria) {
         setFilters(next);
         setKnown(new Set(db.rows.map((r) => r.id)));
     }
@@ -28,12 +29,12 @@ export function useFilters(db: DatabaseController) {
         filters,
         active,
         rows: active ? db.rows.filter((row) => (db.created.has(row.id) && !known.has(row.id)) || matches(db, row, filters)) : db.rows,
-        set: (data: Partial<Filters>) => change({ ...filters, ...data }),
+        set: (data: Partial<FilterCriteria>) => change({ ...filters, ...data }),
         clear: () => change(NO_FILTERS),
     };
 }
 
-function matches(db: DatabaseController, row: DbRow, { person, tag, due }: Filters) {
+function matches(db: DatabaseController, row: DbRow, { person, tag, due }: FilterCriteria) {
     if (person) {
         const people = db.properties.filter((p) => p.type === "PERSON").flatMap((p) => selectedPeople(db.people, cellValue(row, p.id)));
         if (person === NONE ? people.length > 0 : !people.some((p) => p.id === person)) return false;

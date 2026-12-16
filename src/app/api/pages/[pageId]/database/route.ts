@@ -63,6 +63,7 @@ export async function POST(req: Request, { params }: Ctx) {
             include: {
                 properties: { orderBy: { order: "asc" } },
                 views: { orderBy: { order: "asc" } },
+                savedFilters: true,
                 rows: true,
             },
         });

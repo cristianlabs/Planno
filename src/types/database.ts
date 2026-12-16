@@ -58,6 +58,19 @@ export interface DbView {
     config: unknown;
 }
 
+/** O que o quadro filtra. Em cada campo, vazio é "todos". */
+export interface FilterCriteria {
+    person: string;
+    tag: string;
+    due: string;
+}
+
+/** Filtro salvo com nome, que todos do quadro veem. */
+export interface SavedFilter extends FilterCriteria {
+    id: string;
+    name: string;
+}
+
 export interface DatabaseData {
     id: string;
     pageId: string;
@@ -66,6 +79,7 @@ export interface DatabaseData {
     properties: DbProperty[];
     rows: DbRow[];
     views: DbView[];
+    savedFilters: SavedFilter[];
 }
 
 export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {

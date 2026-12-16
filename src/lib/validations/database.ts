@@ -52,4 +52,15 @@ export const setValueSchema = z.object({
 /** Visão nova de uma tabela. Sem tipo, é o quadro, como antes. */
 export const createViewSchema = z.object({ type: z.enum(["KANBAN", "CALENDAR"]).default("KANBAN") });
 
+const filterName = z.string().trim().min(1, "Nome obrigatório").max(60, "Nome muito longo");
+const filterCriteria = z.object({
+    person: z.string().max(64),
+    tag: z.string().max(64),
+    due: z.enum(["", "late", "today", "week", "none"], { error: "Prazo inválido" }),
+}).refine((c) => c.person || c.tag || c.due, "Escolha ao menos um filtro");
+
+export const createFilterSchema = z.object({ name: filterName, criteria: filterCriteria });
+
+export const updateFilterSchema = z.object({ name: filterName.optional(), criteria: filterCriteria.optional() });
+
 export const createDatabaseSchema = z.object({ template: z.enum(["board"]).optional() });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChecklistItem, DatabaseData, DbProperty, DbRow, DbView, Person, PropertyConfig, PropertyType, SelectOption } from "@/types/database";
+import type { ChecklistItem, DatabaseData, DbProperty, DbRow, DbView, FilterCriteria, Person, PropertyConfig, PropertyType, SavedFilter, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
 import { applyOptionChange } from "@/lib/options";
 import type { OptionChange } from "@/lib/validations/database";
@@ -21,6 +21,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const [properties, setProperties] = useState<DbProperty[]>(initial.properties);
     const [rows, setRows] = useState<DbRow[]>(initial.rows);
     const [views, setViews] = useState<DbView[]>(initial.views);
+    const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(initial.savedFilters);
     const [failed, setFailed] = useState(false);
     /** Cards criados nesta tela, que continuam à vista mesmo sem combinar com o filtro. */
     const [created, setCreated] = useState<ReadonlySet<string>>(new Set());
@@ -66,6 +67,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             setProperties(fresh.properties);
             setRows(fresh.rows);
             setViews(fresh.views);
+            setSavedFilters(fresh.savedFilters);
             savedListeners.current.forEach((listener) => listener());
         }
         function onActivity() {
@@ -148,6 +150,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         properties,
         rows,
         views,
+        savedFilters,
         failed,
 
         setCellValue(rowId: string, propertyId: string, value: unknown) {
@@ -272,6 +275,21 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             if (property) setProperties((prev) => [...prev, property]);
             setViews((prev) => [...prev, view]);
             return view;
+        },
+
+        async saveFilter(name: string, criteria: FilterCriteria) {
+            const saved = await send<SavedFilter>("POST", "/filters", { name, criteria });
+            if (saved) setSavedFilters((prev) => [...prev, saved]);
+        },
+
+        async updateFilter(id: string, data: { name?: string; criteria?: FilterCriteria }) {
+            const saved = await send<SavedFilter>("PATCH", `/filters/${id}`, data);
+            if (saved) setSavedFilters((prev) => prev.map((f) => (f.id === id ? saved : f)));
+        },
+
+        async deleteFilter(id: string) {
+            const ok = await send("DELETE", `/filters/${id}`);
+            if (ok) setSavedFilters((prev) => prev.filter((f) => f.id !== id));
         },
     };
 }

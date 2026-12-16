@@ -8,6 +8,7 @@ export const databaseContent = {
     version: true,
     properties: { orderBy: { order: "asc" }, select: { id: true, name: true, type: true, order: true, config: true } },
     views: { orderBy: { order: "asc" }, select: { id: true, name: true, type: true, order: true, config: true } },
+    savedFilters: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, person: true, tag: true, due: true } },
     rows: {
         where: { deletedAt: null },
         orderBy: { order: "asc" },

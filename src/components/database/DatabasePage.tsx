@@ -109,7 +109,7 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
                 </p>
             )}
 
-            <FilterBar db={db} filter={filter} />
+            <FilterBar db={db} filter={filter} canEdit={canEdit} />
 
             <div className="pt-2">
                 {activeView?.type === "KANBAN" ? (
