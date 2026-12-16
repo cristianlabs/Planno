@@ -108,7 +108,7 @@ export async function GET(req: Request) {
                     SELECT ci.row_id, ci.text, false, 1 FROM checklist_items ci
                     WHERE ${contains(Prisma.sql`ci.text`)}
                 ) h
-                JOIN database_rows r ON r.id = h.row_id
+                JOIN database_rows r ON r.id = h.row_id AND r.deleted_at IS NULL
                 JOIN databases d ON d.id = r.database_id
                 JOIN pages p ON p.id = d.page_id AND NOT p.deleted AND NOT p.archived
                 JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ${userId}
@@ -133,6 +133,7 @@ export async function GET(req: Request) {
             JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ${userId}
             JOIN users u ON u.id = c.author_id
             WHERE ${contains(Prisma.sql`c.body`)}
+                AND NOT EXISTS (SELECT 1 FROM database_rows r WHERE r.id = c.row_id AND r.deleted_at IS NOT NULL)
             ORDER BY c.created_at DESC
             LIMIT ${LIMIT}`,
     ]);

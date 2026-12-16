@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as history from "@/app/api/databases/[dbId]/rows/[rowId]/history/route";
 import * as rows from "@/app/api/databases/[dbId]/rows/route";
 import * as row from "@/app/api/databases/[dbId]/rows/[rowId]/route";
+import * as trash from "@/app/api/databases/[dbId]/rows/[rowId]/trash/route";
 import * as duplicate from "@/app/api/databases/[dbId]/rows/[rowId]/duplicate/route";
 import * as checklist from "@/app/api/databases/[dbId]/rows/[rowId]/checklist/route";
 import * as checklistItem from "@/app/api/databases/[dbId]/rows/[rowId]/checklist/[itemId]/route";
@@ -188,7 +189,7 @@ describe("histórico do card", () => {
         expect(await lines()).toEqual([]);
     });
 
-    it("some junto com o card, e fica sem nome quando a conta é excluída", async () => {
+    it("some quando o card é apagado de vez, e fica sem nome quando a conta é excluída", async () => {
         loginAs(bia.user);
         await move("todo");
         await prisma.workspace.delete({ where: { id: bia.workspace.id } });
@@ -197,6 +198,8 @@ describe("histórico do card", () => {
         expect(await lines()).toEqual(["? definiu Status: “A fazer”"]);
 
         expect((await call(row.DELETE, { method: "DELETE", params: { dbId, rowId } })).status).toBe(200);
+        expect(await prisma.cardActivity.count({ where: { rowId } })).toBe(2);
+        expect((await call(trash.DELETE, { method: "DELETE", params: { dbId, rowId } })).status).toBe(200);
         expect(await prisma.cardActivity.count({ where: { rowId } })).toBe(0);
     });
 });

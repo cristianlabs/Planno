@@ -76,11 +76,11 @@ async function positionAfter(tx: Tx, databaseId: string, rowId: string) {
 }
 
 /**
- * Duplica um card logo abaixo dele, com "(cópia)" no título. Devolve null se o card não é da tabela.
+ * Duplica um card logo abaixo dele, com "(cópia)" no título. Devolve null se o card não é da tabela ou está na lixeira.
  * Quem fica escondido do resumo semanal é o original; a cópia volta a aparecer.
  */
 export async function duplicateRow(tx: Tx, databaseId: string, rowId: string) {
-    const row = await tx.databaseRow.findFirst({ where: { id: rowId, databaseId }, select: rowToCopy });
+    const row = await tx.databaseRow.findFirst({ where: { id: rowId, databaseId, deletedAt: null }, select: rowToCopy });
     if (!row) return null;
     const title = await tx.databaseProperty.findFirst({ where: { databaseId, type: "TITLE" }, select: { id: true } });
 
@@ -124,7 +124,7 @@ export async function duplicatePage(tx: Tx, rootId: string, userId: string) {
                 select: {
                     properties: { select: { id: true, name: true, type: true, order: true, config: true } },
                     views: { select: { name: true, type: true, order: true, config: true } },
-                    rows: { select: rowToCopy },
+                    rows: { where: { deletedAt: null }, select: rowToCopy },
                 },
             },
         },

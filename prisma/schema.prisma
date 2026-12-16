@@ -317,6 +317,8 @@ model DatabaseRow {
     order      Float           @default(0)
     /// O proprietário tirou este card do resumo semanal por e-mail. Continua no quadro, no sino e em Minhas tarefas.
     hiddenFromDigest Boolean   @default(false) @map("hidden_from_digest")
+    /// Quando foi para a lixeira. Vazio: o card está no quadro. Continua com tudo dele até ser apagado de vez.
+    deletedAt  DateTime?       @map("deleted_at")
     values     DatabaseValue[]
     comments   Comment[]
     attachments Attachment[]
@@ -353,7 +355,7 @@ model CardActivity {
     actorId   String?     @map("actor_id")
     actor     User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
     /// CREATED, VALUE, CHECKLIST_ADDED, CHECKLIST_DONE, CHECKLIST_UNDONE, CHECKLIST_RENAMED,
-    /// CHECKLIST_REMOVED, ATTACHMENT_ADDED ou ATTACHMENT_REMOVED.
+    /// CHECKLIST_REMOVED, ATTACHMENT_ADDED, ATTACHMENT_REMOVED, TRASHED ou RESTORED.
     type      String
     data      Json
     createdAt DateTime    @default(now()) @map("created_at")

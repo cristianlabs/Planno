@@ -33,8 +33,9 @@ export async function GET(req: Request, { params }: Ctx) {
     const { page, member } = await getPage(pageId, session.user.id);
     if (!page || !member) return Response.json({ error: "Não encontrado" }, { status: 404 });
 
+    const rowId = new URL(req.url).searchParams.get("rowId");
     const comments = await prisma.comment.findMany({
-        where: { pageId, rowId: new URL(req.url).searchParams.get("rowId") },
+        where: { pageId, rowId, ...(rowId && { row: { deletedAt: null } }) },
         include: commentInclude,
         orderBy: { createdAt: "asc" },
     });
@@ -55,7 +56,7 @@ export async function POST(req: Request, { params }: Ctx) {
     if (!parsed.success) return Response.json({ error: parsed.error.issues[0].message }, { status: 422 });
     const { body, rowId } = parsed.data;
 
-    if (rowId && !(await prisma.databaseRow.findFirst({ where: { id: rowId, database: { pageId } }, select: { id: true } })))
+    if (rowId && !(await prisma.databaseRow.findFirst({ where: { id: rowId, deletedAt: null, database: { pageId } }, select: { id: true } })))
         return Response.json({ error: "Card não encontrado" }, { status: 404 });
 
     // Só dá para mencionar quem participa do workspace.

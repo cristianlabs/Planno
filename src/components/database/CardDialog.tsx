@@ -37,7 +37,7 @@ export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClos
     }, [onClose]);
 
     function deleteCard() {
-        if (!confirm("Excluir este card? Esta ação não pode ser desfeita.")) return;
+        if (!confirm("Mover este card para a lixeira? Dá para restaurar depois.")) return;
         onClose();
         db.deleteRow(row.id);
     }
@@ -60,7 +60,7 @@ export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClos
                         </button>
                     )}
                     {canEdit && (
-                        <button onClick={deleteCard} aria-label="Excluir card" className="rounded-lg p-2.5 text-neutral-400 sm:p-1.5 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/30">
+                        <button onClick={deleteCard} aria-label="Mover card para a lixeira" title="Mover card para a lixeira" className="rounded-lg p-2.5 text-neutral-400 sm:p-1.5 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/30">
                             <Trash2 className="h-4 w-4" />
                         </button>
                     )}

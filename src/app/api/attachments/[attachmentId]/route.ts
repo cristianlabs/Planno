@@ -34,7 +34,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
 
     const { attachmentId } = await params;
     const file = await prisma.attachment.findFirst({
-        where: { id: attachmentId, rowId: { not: null } },
+        where: { id: attachmentId, row: { deletedAt: null } },
         select: { name: true, rowId: true, workspace: { select: { members: { where: { userId: session.user.id } } } } },
     });
     const member = file?.workspace.members[0];

@@ -33,6 +33,10 @@ export function activityText({ type, data }: Pick<CardActivityItem, "type" | "da
             return `anexou ${q(data.name)}`;
         case "ATTACHMENT_REMOVED":
             return `removeu o anexo ${q(data.name)}`;
+        case "TRASHED":
+            return "mandou o card para a lixeira";
+        case "RESTORED":
+            return "restaurou o card da lixeira";
         default:
             return "alterou o card";
     }

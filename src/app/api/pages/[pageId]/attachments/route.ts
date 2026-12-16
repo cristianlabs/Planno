@@ -26,7 +26,7 @@ export async function GET(req: Request, { params }: Ctx) {
 
     const rowId = new URL(req.url).searchParams.get("rowId") ?? "";
     const attachments = await prisma.attachment.findMany({
-        where: { rowId, row: { database: { pageId } } },
+        where: { rowId, row: { deletedAt: null, database: { pageId } } },
         select,
         orderBy: { createdAt: "asc" },
     });
@@ -52,7 +52,7 @@ export async function POST(req: Request, { params }: Ctx) {
     if (file.size > MAX_FILE_SIZE) return Response.json({ error: FILE_TOO_LARGE }, { status: 413 });
 
     const rowId = form?.get("rowId")?.toString() || null;
-    if (rowId && !(await prisma.databaseRow.findFirst({ where: { id: rowId, database: { pageId } }, select: { id: true } })))
+    if (rowId && !(await prisma.databaseRow.findFirst({ where: { id: rowId, deletedAt: null, database: { pageId } }, select: { id: true } })))
         return Response.json({ error: "Card não encontrado" }, { status: 404 });
 
     const data = new Uint8Array(await file.arrayBuffer());

@@ -31,7 +31,7 @@ export async function PUT(req: Request, { params }: Ctx) {
 
     const [row, property] = await Promise.all([
         prisma.databaseRow.findUnique({
-            where: { id: rowId, databaseId: dbId },
+            where: { id: rowId, databaseId: dbId, deletedAt: null },
             include: { values: { where: { OR: [{ propertyId }, { property: { type: "TITLE" } }] } } },
         }),
         prisma.databaseProperty.findUnique({ where: { id: propertyId, databaseId: dbId } }),

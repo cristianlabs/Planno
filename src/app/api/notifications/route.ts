@@ -5,6 +5,9 @@ import { createDueReminders } from "@/lib/due-reminders";
 import { createEventReminders } from "@/lib/event-reminders";
 import { prisma } from "@/lib/prisma";
 
+/** Quantos avisos o sino mostra. */
+const MAX_SHOWN = 30;
+
 export async function GET() {
   const session = await auth();
   if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
@@ -18,10 +21,17 @@ export async function GET() {
   const notifications = await prisma.notification.findMany({
     where: { userId: session.user.id },
     orderBy: { createdAt: "desc" },
-    take: 30,
+    take: MAX_SHOWN * 2,
   });
 
-  return Response.json(notifications);
+  // Avisos de cards na lixeira ficam escondidos, e voltam se o card for restaurado.
+  const rowIdOf = (data: unknown) => (data as { rowId?: string | null } | null)?.rowId ?? null;
+  const rowIds = notifications.map((n) => rowIdOf(n.data)).filter((id) => id !== null);
+  const trashed = new Set(
+    (await prisma.databaseRow.findMany({ where: { id: { in: rowIds }, deletedAt: { not: null } }, select: { id: true } })).map((r) => r.id)
+  );
+
+  return Response.json(notifications.filter((n) => !trashed.has(rowIdOf(n.data) ?? "")).slice(0, MAX_SHOWN));
 }
 
 export async function PATCH(req: Request) {

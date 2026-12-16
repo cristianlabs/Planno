@@ -20,7 +20,7 @@ const findPage = cache((token: string) =>
             database: {
                 select: {
                     properties: { orderBy: { order: "asc" }, select: { id: true, name: true, type: true, config: true } },
-                    rows: { orderBy: { order: "asc" }, select: { id: true, values: { select: { propertyId: true, value: true } } } },
+                    rows: { where: { deletedAt: null }, orderBy: { order: "asc" }, select: { id: true, values: { select: { propertyId: true, value: true } } } },
                 },
             },
         },

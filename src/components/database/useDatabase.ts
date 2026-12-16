@@ -122,6 +122,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             return copy;
         },
 
+        /** Manda o card para a lixeira. */
         deleteRow(rowId: string) {
             setRows((prev) => prev.filter((r) => r.id !== rowId));
             return send("DELETE", `/rows/${rowId}`);

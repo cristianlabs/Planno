@@ -114,7 +114,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!body.success) return Response.json({ error: "Dados inválidos" }, { status: 422 });
     const { rowId, propertyId, value, afterId, beforeId } = body.data;
     const row = await prisma.databaseRow.findUnique({
-        where: { id: rowId, databaseId: dbId },
+        where: { id: rowId, databaseId: dbId, deletedAt: null },
         select: { id: true, values: { where: { propertyId }, select: { value: true } } },
     });
     const property = db.properties.find((p) => p.id === propertyId);

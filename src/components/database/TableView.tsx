@@ -102,7 +102,8 @@ export function TableView({ db, rows, canEdit }: TableViewProps) {
                                     {canEdit && (
                                         <button
                                             onClick={() => db.deleteRow(row.id)}
-                                            aria-label="Excluir linha"
+                                            aria-label="Mover linha para a lixeira"
+                                            title="Mover linha para a lixeira"
                                             className={clsx(
                                                 "shrink-0 rounded p-0.5 text-neutral-300 hover:text-red-500 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                                             )}

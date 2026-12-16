@@ -25,7 +25,9 @@ export type CardActivityType =
     | "CHECKLIST_RENAMED"
     | "CHECKLIST_REMOVED"
     | "ATTACHMENT_ADDED"
-    | "ATTACHMENT_REMOVED";
+    | "ATTACHMENT_REMOVED"
+    | "TRASHED"
+    | "RESTORED";
 
 export interface ValueChange {
     propertyId: string;

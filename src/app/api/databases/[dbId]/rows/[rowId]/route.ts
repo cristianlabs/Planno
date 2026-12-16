@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { recordActivity } from "@/lib/card-history";
 import { prisma } from "@/lib/prisma";
 
 type Ctx = { params: Promise<{ dbId: string; rowId: string }> };
@@ -29,13 +30,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (body.error) return body.error;
 
     const { count } = await prisma.databaseRow.updateMany({
-        where: { id: rowId, databaseId: dbId },
+        where: { id: rowId, databaseId: dbId, deletedAt: null },
         data: { hiddenFromDigest: body.data.hiddenFromDigest },
     });
     if (count === 0) return Response.json({ error: "Não encontrado" }, { status: 404 });
     return Response.json({ ok: true, hiddenFromDigest: body.data.hiddenFromDigest });
 }
 
+/** Manda o card para a lixeira. Apagar de vez e restaurar ficam em `trash/route.ts`. */
 export async function DELETE(_req: Request, { params }: Ctx) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
@@ -45,13 +47,14 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const row = await prisma.databaseRow.findFirst({ where: { id: rowId, databaseId: dbId }, select: { id: true } });
-    if (!row) return Response.json({ error: "Não encontrado" }, { status: 404 });
-
-    // As notificações guardam trechos dos comentários do card, então somem junto com ele.
-    await prisma.$transaction([
-        prisma.notification.deleteMany({ where: { data: { path: ["rowId"], equals: rowId } } }),
-        prisma.databaseRow.deleteMany({ where: { id: rowId } }),
-    ]);
+    const trashed = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.databaseRow.updateMany({
+            where: { id: rowId, databaseId: dbId, deletedAt: null },
+            data: { deletedAt: new Date() },
+        });
+        if (count > 0) await recordActivity(tx, rowId, session.user.id, "TRASHED");
+        return count > 0;
+    });
+    if (!trashed) return Response.json({ error: "Não encontrado" }, { status: 404 });
     return Response.json({ ok: true });
 }

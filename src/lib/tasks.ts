@@ -15,6 +15,7 @@ export async function openTasks(userId: string, workspaceId?: string) {
     };
     const rows = await prisma.databaseRow.findMany({
         where: {
+            deletedAt: null,
             database: { page },
             values: { some: { property: { type: "PERSON" }, value: { array_contains: [userId] } } },
         },
@@ -48,6 +49,7 @@ export async function openTasks(userId: string, workspaceId?: string) {
 export async function datedCards(workspaceId: string, from: string, to: string, pageId?: string) {
     const rows = await prisma.databaseRow.findMany({
         where: {
+            deletedAt: null,
             database: { page: { workspaceId, deleted: false, archived: false, ...(pageId && { id: pageId }) } },
             values: { some: { property: { type: "DATE" } } },
         },

@@ -20,12 +20,12 @@ export const updateChecklistItemSchema = z
 export const checklistItemSelect = { id: true, text: true, done: true, order: true } as const;
 
 /**
- * O card, se for da tabela da URL e a pessoa participar do workspace. `canEdit` é falso para
+ * O card, se for da tabela da URL, não estiver na lixeira e a pessoa participar do workspace. `canEdit` é falso para
  * convidados, que só veem a checklist.
  */
 export async function checklistAccess(dbId: string, rowId: string, userId: string) {
     const row = await prisma.databaseRow.findFirst({
-        where: { id: rowId, databaseId: dbId },
+        where: { id: rowId, databaseId: dbId, deletedAt: null },
         select: { id: true, database: { select: { page: { select: { workspace: { select: { members: { where: { userId }, select: { role: true } } } } } } } } },
     });
     const member = row?.database.page.workspace.members[0];

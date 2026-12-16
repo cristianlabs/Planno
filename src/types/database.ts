@@ -105,3 +105,13 @@ export const SELECT_COLOR_CLASSES: Record<string, string> = {
     orange: "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300",
     gray: "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300",
 };
+
+/** Card na lixeira, como a tela Lixeira mostra. */
+export interface TrashedCard {
+    id: string;
+    databaseId: string;
+    title: string;
+    deletedAt: string;
+    deletedBy: string | null;
+    page: { id: string; title: string; icon: string | null };
+}
