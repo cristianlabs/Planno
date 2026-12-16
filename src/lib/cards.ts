@@ -32,11 +32,11 @@ export function localDate(days = 0) {
     return date.toISOString().slice(0, 10);
 }
 
-/** Cards que cada coluna do quadro mostra de início, e quantos "Ver mais" acrescenta. */
+/** Cards que cada coluna do quadro, e a tabela, mostram de início, e quantos "Ver mais" acrescenta. */
 export const CARDS_PER_PAGE = 20;
 
 /**
- * Divide os cards de uma coluna: `top` são os primeiros `limit`, e `hidden`, quantos ficam em "Ver mais".
+ * Divide os cards de uma coluna do quadro, ou as linhas da tabela: `top` são os primeiros `limit`, e `hidden`, quantos ficam em "Ver mais".
  * Os de `keep` aparecem sempre e não contam no limite; os que vêm depois dos ocultos vão em `bottom`.
  */
 export function splitColumn(ids: string[], limit: number, keep: ReadonlySet<string>) {
