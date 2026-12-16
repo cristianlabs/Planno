@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { clip, recordActivity } from "@/lib/card-history";
 import { isImage } from "@/lib/attachments";
 import { prisma } from "@/lib/prisma";
 
@@ -34,12 +35,15 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     const { attachmentId } = await params;
     const file = await prisma.attachment.findFirst({
         where: { id: attachmentId, rowId: { not: null } },
-        select: { workspace: { select: { members: { where: { userId: session.user.id } } } } },
+        select: { name: true, rowId: true, workspace: { select: { members: { where: { userId: session.user.id } } } } },
     });
     const member = file?.workspace.members[0];
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    await prisma.attachment.deleteMany({ where: { id: attachmentId } });
+    await prisma.$transaction(async (tx) => {
+        const { count } = await tx.attachment.deleteMany({ where: { id: attachmentId } });
+        if (count > 0 && file.rowId) await recordActivity(tx, file.rowId, session.user.id, "ATTACHMENT_REMOVED", { name: clip(file.name) });
+    });
     return Response.json({ ok: true });
 }

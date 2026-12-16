@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { clip, recordActivity } from "@/lib/card-history";
 import { FILE_TOO_LARGE, MAX_FILE_SIZE } from "@/lib/attachments";
 import { prisma } from "@/lib/prisma";
 
@@ -54,16 +55,21 @@ export async function POST(req: Request, { params }: Ctx) {
     if (rowId && !(await prisma.databaseRow.findFirst({ where: { id: rowId, database: { pageId } }, select: { id: true } })))
         return Response.json({ error: "Card não encontrado" }, { status: 404 });
 
-    const attachment = await prisma.attachment.create({
-        data: {
-            name: file.name.slice(0, 255) || "arquivo",
-            mimeType: file.type || "application/octet-stream",
-            size: file.size,
-            data: new Uint8Array(await file.arrayBuffer()),
-            workspaceId: page.workspaceId,
-            rowId,
-        },
-        select,
+    const data = new Uint8Array(await file.arrayBuffer());
+    const attachment = await prisma.$transaction(async (tx) => {
+        const created = await tx.attachment.create({
+            data: {
+                name: file.name.slice(0, 255) || "arquivo",
+                mimeType: file.type || "application/octet-stream",
+                size: file.size,
+                data,
+                workspaceId: page.workspaceId,
+                rowId,
+            },
+            select,
+        });
+        if (rowId) await recordActivity(tx, rowId, session.user.id, "ATTACHMENT_ADDED", { name: clip(created.name) });
+        return created;
     });
     return Response.json(attachment, { status: 201 });
 }

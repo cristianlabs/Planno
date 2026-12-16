@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChecklistItem, DatabaseData, DbProperty, DbRow, DbView, Person, PropertyConfig, PropertyType, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
 import { applyOptionChange } from "@/lib/options";
@@ -20,6 +20,13 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const [failed, setFailed] = useState(false);
     const saving = useRef(0);
     const edits = useRef(0);
+    const savedListeners = useRef(new Set<() => void>());
+
+    /** Avisa `listener` toda vez que uma mudança chega ao servidor. Devolve como parar de avisar. */
+    const onSaved = useCallback((listener: () => void) => {
+        savedListeners.current.add(listener);
+        return () => { savedListeners.current.delete(listener); };
+    }, []);
 
     // Ao voltar para a aba, busca o quadro de novo, com o que outras pessoas mudaram enquanto isso.
     // Não fica consultando o servidor: só quando a pessoa volta, e no máximo a cada 10 segundos.
@@ -57,7 +64,9 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             setFailed(true);
             return null;
         }
-        return res.json();
+        const data = await res.json();
+        savedListeners.current.forEach((listener) => listener());
+        return data;
     }
 
     /** Troca a checklist de um card na tela. */
@@ -80,6 +89,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     }
 
     return {
+        onSaved,
         id: initial.id,
         people,
         properties,

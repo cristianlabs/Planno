@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { recordValueChange } from "@/lib/card-history";
 import { prisma } from "@/lib/prisma";
 import { setValueSchema } from "@/lib/validations/database";
 
@@ -37,28 +38,32 @@ export async function PUT(req: Request, { params }: Ctx) {
     ]);
     if (!row || !property) return Response.json({ error: "Não encontrado" }, { status: 404 });
 
+    const people = new Map(members.map((m) => [m.userId, m.user.name]));
+    const previous = row.values.find((v) => v.propertyId === propertyId)?.value ?? null;
+    const record = (after: unknown) => recordValueChange(prisma, rowId, session.user.id, property, previous, after, people);
+
     if (property.type === "PERSON") {
         const userIds = (list: unknown) => [...new Set(Array.isArray(list) ? list : [])].filter((id) => members.some((m) => m.userId === id)) as string[];
         const before = userIds(row.values.find((v) => v.propertyId === propertyId)?.value);
-        const people = userIds(value);
+        const assigned = userIds(value);
         const title = row.values.find((v) => v.propertyId !== propertyId)?.value;
 
         const [result] = await prisma.$transaction([
             prisma.databaseValue.upsert({
                 where: key,
-                create: { rowId, propertyId, value: people },
-                update: { value: people },
+                create: { rowId, propertyId, value: assigned },
+                update: { value: assigned },
             }),
             // Quem deixou de ser responsável não precisa mais dos avisos do card.
             prisma.notification.deleteMany({
                 where: {
                     type: { in: ["ASSIGNED", "DUE"] },
-                    userId: { in: before.filter((id) => !people.includes(id)) },
+                    userId: { in: before.filter((id) => !assigned.includes(id)) },
                     data: { path: ["rowId"], equals: rowId },
                 },
             }),
             prisma.notification.createMany({
-                data: people
+                data: assigned
                     .filter((id) => !before.includes(id) && id !== session.user.id)
                     .map((userId) => ({
                         userId,
@@ -73,6 +78,7 @@ export async function PUT(req: Request, { params }: Ctx) {
                     })),
             }),
         ]);
+        await record(assigned);
         return Response.json(result);
     }
 
@@ -81,6 +87,7 @@ export async function PUT(req: Request, { params }: Ctx) {
         create: { rowId, propertyId, value },
         update: { value },
     });
+    await record(body.data.value ?? null);
 
     return Response.json(result);
 }

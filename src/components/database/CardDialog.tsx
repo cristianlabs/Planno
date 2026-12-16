@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, MailX, Trash2, UserPlus, X } from "lucide-react";
 import type { DbRow } from "@/types/database";
 import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { CardAttachments } from "./CardAttachments";
 import { CardChecklist } from "./CardChecklist";
+import { CardHistory } from "./CardHistory";
 import { CellRenderer } from "./CellRenderer";
 import { cellValue } from "@/lib/cards";
 import type { DatabaseController } from "./useDatabase";
@@ -21,6 +22,11 @@ interface CardDialogProps {
 }
 
 export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClose }: CardDialogProps) {
+    // Conta as mudanças salvas enquanto o card está aberto, para o histórico se atualizar.
+    const [changes, setChanges] = useState(0);
+    const changed = () => setChanges((n) => n + 1);
+    const { onSaved } = db;
+    useEffect(() => onSaved(() => setChanges((n) => n + 1)), [onSaved]);
     useEffect(() => {
         function onKeyDown(e: KeyboardEvent) {
             // Se um campo ou menu já tratou o Esc, a janela continua aberta.
@@ -109,7 +115,8 @@ export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClos
                 )}
 
                 <CardChecklist db={db} row={row} canEdit={canEdit} />
-                <CardAttachments pageId={comments.pageId} rowId={row.id} canEdit={canEdit} />
+                <CardAttachments pageId={comments.pageId} rowId={row.id} canEdit={canEdit} onChange={changed} />
+                <CardHistory dbId={db.id} rowId={row.id} version={changes} />
                 <CommentsPanel {...comments} rowId={row.id} />
             </div>
         </div>,

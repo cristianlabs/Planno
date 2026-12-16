@@ -9,9 +9,11 @@ interface CardAttachmentsProps {
     pageId: string;
     rowId: string;
     canEdit: boolean;
+    /** Chamado depois de anexar ou remover um arquivo. */
+    onChange?: () => void;
 }
 
-export function CardAttachments({ pageId, rowId, canEdit }: CardAttachmentsProps) {
+export function CardAttachments({ pageId, rowId, canEdit, onChange }: CardAttachmentsProps) {
     const [files, setFiles] = useState<AttachmentInfo[]>([]);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
@@ -40,13 +42,17 @@ export function CardAttachments({ pageId, rowId, canEdit }: CardAttachmentsProps
         }
         setError(errors.join(" "));
         setSending(false);
+        if (errors.length < selected.length) onChange?.();
     }
 
     async function remove(file: AttachmentInfo) {
         if (!confirm(`Excluir "${file.name}"? Esta ação não pode ser desfeita.`)) return;
         setError("");
         const res = await fetch(attachmentUrl(file.id), { method: "DELETE" }).catch(() => null);
-        if (res?.ok) setFiles((prev) => prev.filter((f) => f.id !== file.id));
+        if (res?.ok) {
+            setFiles((prev) => prev.filter((f) => f.id !== file.id));
+            onChange?.();
+        }
         else setError("Não foi possível excluir o anexo.");
     }
 

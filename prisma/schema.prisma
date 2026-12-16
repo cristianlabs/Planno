@@ -61,6 +61,7 @@ model User {
     calendarEvents   CalendarEvent[]
     passwordResets   PasswordReset[]
     favorites        Favorite[]
+    cardActivities   CardActivity[]
 
     @@map("users")
 }
@@ -320,6 +321,7 @@ model DatabaseRow {
     comments   Comment[]
     attachments Attachment[]
     checklist  ChecklistItem[]
+    activities CardActivity[]
     createdAt  DateTime        @default(now()) @map("created_at")
     updatedAt  DateTime        @updatedAt @map("updated_at")
 
@@ -339,6 +341,26 @@ model ChecklistItem {
 
     @@index([rowId, order])
     @@map("checklist_items")
+}
+
+/// O que aconteceu com um card: quem mudou o quê, e quando. Os textos ficam como eram na hora,
+/// para continuarem legíveis se o campo ou a opção mudar de nome depois.
+model CardActivity {
+    id        String      @id @default(cuid())
+    rowId     String      @map("row_id")
+    row       DatabaseRow @relation(fields: [rowId], references: [id], onDelete: Cascade)
+    /// Quem fez. Vazio se a conta foi excluída.
+    actorId   String?     @map("actor_id")
+    actor     User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+    /// CREATED, VALUE, CHECKLIST_ADDED, CHECKLIST_DONE, CHECKLIST_UNDONE, CHECKLIST_RENAMED,
+    /// CHECKLIST_REMOVED, ATTACHMENT_ADDED ou ATTACHMENT_REMOVED.
+    type      String
+    data      Json
+    createdAt DateTime    @default(now()) @map("created_at")
+
+    @@index([rowId, createdAt])
+    @@index([actorId])
+    @@map("card_activities")
 }
 
 model DatabaseValue {

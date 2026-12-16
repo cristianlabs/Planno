@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { renumberRows as renumber } from "@/lib/duplicate";
+import { peopleOf, recordActivity, recordValueChange } from "@/lib/card-history";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
@@ -59,7 +60,7 @@ async function getDatabase(dbId: string, userId: string) {
         where: { id: dbId },
         include: {
             page: { include: { workspace: { include: { members: { where: { userId } } } } } },
-            properties: { select: { id: true } },
+            properties: { select: { id: true, name: true, type: true, config: true } },
         },
     });
     return { db, member: db?.page.workspace.members[0] ?? null };
@@ -83,13 +84,17 @@ export async function POST(req: Request, { params }: Ctx) {
     const last = await prisma.databaseRow.findFirst({
         where: { databaseId: dbId }, orderBy: { order: "desc" }, select: { order: true },
     });
-    const row = await prisma.databaseRow.create({
-        data: {
-            databaseId: dbId,
-            order: (last?.order ?? -1) + 1,
-            values: { create: values },
-        },
-        include: { values: true },
+    const row = await prisma.$transaction(async (tx) => {
+        const created = await tx.databaseRow.create({
+            data: {
+                databaseId: dbId,
+                order: (last?.order ?? -1) + 1,
+                values: { create: values },
+            },
+            include: { values: true },
+        });
+        await recordActivity(tx, created.id, session.user.id, "CREATED");
+        return created;
     });
 
     return Response.json(row, { status: 201 });
@@ -108,11 +113,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const body = moveSchema.safeParse(await req.json().catch(() => null));
     if (!body.success) return Response.json({ error: "Dados inválidos" }, { status: 422 });
     const { rowId, propertyId, value, afterId, beforeId } = body.data;
-    const row = await prisma.databaseRow.findUnique({ where: { id: rowId, databaseId: dbId }, select: { id: true } });
-    if (!row || !db.properties.some((p) => p.id === propertyId))
-        return Response.json({ error: "Não encontrado" }, { status: 404 });
+    const row = await prisma.databaseRow.findUnique({
+        where: { id: rowId, databaseId: dbId },
+        select: { id: true, values: { where: { propertyId }, select: { value: true } } },
+    });
+    const property = db.properties.find((p) => p.id === propertyId);
+    if (!row || !property) return Response.json({ error: "Não encontrado" }, { status: 404 });
+    const people = property.type === "PERSON" ? await peopleOf(prisma, dbId) : new Map<string, string>();
 
     const order = await prisma.$transaction(async (tx) => {
+        await recordValueChange(tx, rowId, session.user.id, property, row.values[0]?.value ?? null, value, people);
         await tx.databaseValue.upsert({
             where: { rowId_propertyId: { rowId, propertyId } },
             create: { rowId, propertyId, value: value ?? undefined },

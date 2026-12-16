@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { recordActivity, rowTitle } from "@/lib/card-history";
 import { databaseContent } from "@/lib/database-query";
 import { duplicateRow } from "@/lib/duplicate";
 import { prisma } from "@/lib/prisma";
@@ -18,7 +19,11 @@ export async function POST(_req: Request, { params }: Ctx) {
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
-    const copyId = await prisma.$transaction((tx) => duplicateRow(tx, dbId, rowId));
+    const copyId = await prisma.$transaction(async (tx) => {
+        const id = await duplicateRow(tx, dbId, rowId);
+        if (id) await recordActivity(tx, id, session.user.id, "CREATED", { copyOf: await rowTitle(tx, rowId) });
+        return id;
+    });
     if (!copyId) return Response.json({ error: "Não encontrado" }, { status: 404 });
 
     const row = await prisma.databaseRow.findUniqueOrThrow({ where: { id: copyId }, select: databaseContent.rows.select });
