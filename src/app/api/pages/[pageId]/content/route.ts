@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
+import { recordVersion } from "@/lib/page-versions";
 import { prisma } from "@/lib/prisma";
 import { saveContentSchema } from "@/lib/validations/page";
 
@@ -49,10 +50,12 @@ export async function PUT(req: Request, {params}: Ctx){
 
         if(!existing){
             await tx.block.create({data:{pageId, type:"TEXT", order: 0, content, editorId}});
+            await recordVersion(tx, pageId, member.userId, null, content);
             return {ok: true};
         }
         if(existing.editorId === editorId || existing.updatedAt.toISOString() === version){
             await tx.block.update({where:{id:existing.id}, data:{content, editorId}});
+            await recordVersion(tx, pageId, member.userId, existing, content);
             return {ok: true};
         }
         if(!copyOnConflict) return null;
@@ -66,6 +69,7 @@ export async function PUT(req: Request, {params}: Ctx){
                 createdById: member.userId,
                 updatedById: member.userId,
                 blocks:{create:{type:"TEXT", order: 0, content}},
+                versions:{create:{content, authorId: member.userId}},
             },
         });
         return {ok: true, copy};

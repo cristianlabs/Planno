@@ -62,6 +62,7 @@ model User {
     passwordResets   PasswordReset[]
     favorites        Favorite[]
     cardActivities   CardActivity[]
+    pageVersions     PageVersion[]
 
     @@map("users")
 }
@@ -212,6 +213,7 @@ model Page {
     updatedBy   User?   @relation("UpdatedPages", fields: [updatedById], references: [id])
 
     blocks         Block[]
+    versions       PageVersion[]
     database       Database?
     comments       Comment[]
     calendarEvents CalendarEvent[]
@@ -409,6 +411,27 @@ model Block {
 
     @@index([pageId, order])
     @@map("blocks")
+}
+
+/// Como o texto da página estava num momento. A mais recente é igual ao texto atual.
+model PageVersion {
+    id       String  @id @default(cuid())
+    pageId   String  @map("page_id")
+    page     Page    @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    content  Json
+    /// Quem escreveu. Vazio se a conta foi excluída, ou no texto anterior ao histórico.
+    authorId String? @map("author_id")
+    author   User?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
+    /// Se a versão nasceu de uma restauração, a data da versão que foi restaurada.
+    restoredFrom DateTime? @map("restored_from")
+
+    /// Primeiro e último salvamento reunidos nesta versão.
+    createdAt DateTime @default(now()) @map("created_at")
+    savedAt   DateTime @default(now()) @map("saved_at")
+
+    @@index([pageId, createdAt])
+    @@index([authorId])
+    @@map("page_versions")
 }
 
 model CalendarEvent {

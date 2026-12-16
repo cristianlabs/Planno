@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy, Printer } from "lucide-react";
+import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy, Printer, History } from "lucide-react";
 import { fileName } from "@/lib/export";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,7 @@ import { DatabasePage } from "@/components/database/DatabasePage";
 import { CommentsPanel } from "@/components/comments/CommentsPanel";
 import { CalendarView } from "@/components/calendar/CalendarView";
 import { SharePanel } from "./SharePanel";
+import { VersionHistory } from "./VersionHistory";
 import type { DatabaseData } from "@/types/database";
 
 interface WorkspaceMember {
@@ -219,6 +220,15 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
         else router.push(path);
     }
 
+    const [showVersions, setShowVersions] = useState(false);
+
+    /** Abre as versões do texto, já com o que foi digitado há pouco. */
+    async function openVersions() {
+        setShowMoreMenu(false);
+        if (!((await flushText.current?.()) ?? true)) return alert("O texto ainda não foi salvo. Tente de novo em instantes.");
+        setShowVersions(true);
+    }
+
     const [duplicating, setDuplicating] = useState(false);
 
     /** Duplica a página (com as subpáginas) e abre a cópia. */
@@ -366,6 +376,15 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                                     Duplicar página
                                 </button>
                             )}
+                            {canEdit && !page.isDatabase && (
+                                <button
+                                    onClick={openVersions}
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                >
+                                    <History className="h-4 w-4 text-neutral-500" />
+                                    Histórico de versões
+                                </button>
+                            )}
                             <button
                                 onClick={exportMarkdown}
                                 className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
@@ -394,6 +413,8 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                     )}
                 </div>
             </div>
+
+            {showVersions && <VersionHistory pageId={page.id} onClose={() => setShowVersions(false)} />}
 
             {/* Content: editor ou banco de dados */}
             {page.isDatabase && db ? (
