@@ -6,6 +6,10 @@ import { SELECT_COLORS } from "@/types/database";
 import { applyOptionChange } from "@/lib/options";
 import type { OptionChange } from "@/lib/validations/database";
 
+const CHECK_EVERY = 3_000;
+const RETRY_AFTER = 30_000;
+const IDLE_AFTER = 5 * 60_000;
+
 function withValue(row: DbRow, propertyId: string, value: unknown): DbRow {
     return { ...row, values: [...row.values.filter((v) => v.propertyId !== propertyId), { propertyId, value }] };
 }
@@ -18,37 +22,78 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const [rows, setRows] = useState<DbRow[]>(initial.rows);
     const [views, setViews] = useState<DbView[]>(initial.views);
     const [failed, setFailed] = useState(false);
+    /** Cards criados nesta tela, que continuam à vista mesmo sem combinar com o filtro. */
+    const [created, setCreated] = useState<ReadonlySet<string>>(new Set());
+    const version = useRef(initial.version);
+    const held = useRef(0);
     const saving = useRef(0);
     const edits = useRef(0);
     const savedListeners = useRef(new Set<() => void>());
 
-    /** Avisa `listener` toda vez que uma mudança chega ao servidor. Devolve como parar de avisar. */
+    /** Avisa `listener` toda vez que uma mudança chega ao servidor, ou vem dele. Devolve como parar de avisar. */
     const onSaved = useCallback((listener: () => void) => {
         savedListeners.current.add(listener);
         return () => { savedListeners.current.delete(listener); };
     }, []);
 
-    // Ao voltar para a aba, busca o quadro de novo, com o que outras pessoas mudaram enquanto isso.
-    // Não fica consultando o servidor: só quando a pessoa volta, e no máximo a cada 10 segundos.
+    /** Segura as mudanças dos outros enquanto a pessoa arrasta algo. Devolve como voltar a recebê-las. */
+    const hold = useCallback(() => {
+        held.current++;
+        return () => { held.current--; };
+    }, []);
+
+    // Quadro ao vivo: pergunta a cada 3 segundos se a versão mudou e só então recebe os cards. Aba
+    // escondida ou parada há 5 minutos não pergunta, para o banco (Neon) poder hibernar.
     useEffect(() => {
-        let last = Date.now();
-        async function reload() {
-            if (document.visibilityState !== "visible" || saving.current > 0 || Date.now() - last < 10_000) return;
-            last = Date.now();
+        let lastActivity = Date.now();
+        let retryAt = 0;
+        let checking = false;
+        let closed = false;
+        const idle = () => document.hidden || Date.now() - lastActivity > IDLE_AFTER;
+
+        async function check() {
+            if (checking || idle() || saving.current > 0 || held.current > 0 || Date.now() < retryAt) return;
+            checking = true;
             const before = edits.current;
-            const res = await fetch(`/api/databases/${initial.id}`).catch(() => null);
-            // Uma edição começou enquanto buscava: a resposta já pode estar velha.
-            if (!res?.ok || edits.current !== before) return;
-            const fresh: DatabaseData = await res.json();
+            const res = await fetch(`/api/databases/${initial.id}?since=${version.current}`).catch(() => null);
+            const fresh: DatabaseData | null = res?.status === 200 ? await res.json().catch(() => null) : null;
+            checking = false;
+            // Sem conexão ou sem acesso: espera mais antes de tentar de novo.
+            if (!fresh && res?.status !== 204) retryAt = Date.now() + RETRY_AFTER;
+            // Uma edição ou um arraste começou enquanto buscava: a resposta já pode estar velha.
+            if (!fresh || closed || edits.current !== before || held.current > 0) return;
+            version.current = fresh.version;
             setProperties(fresh.properties);
             setRows(fresh.rows);
             setViews(fresh.views);
+            savedListeners.current.forEach((listener) => listener());
         }
-        window.addEventListener("focus", reload);
-        document.addEventListener("visibilitychange", reload);
+        function onActivity() {
+            const wasIdle = idle();
+            lastActivity = Date.now();
+            if (wasIdle) void check();
+        }
+        function onReturn() {
+            if (document.hidden) return;
+            lastActivity = Date.now();
+            retryAt = 0;
+            void check();
+        }
+
+        void check();
+        const timer = setInterval(() => void check(), CHECK_EVERY);
+        const events = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
+        events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }));
+        window.addEventListener("focus", onReturn);
+        window.addEventListener("online", onReturn);
+        document.addEventListener("visibilitychange", onReturn);
         return () => {
-            window.removeEventListener("focus", reload);
-            document.removeEventListener("visibilitychange", reload);
+            closed = true;
+            clearInterval(timer);
+            events.forEach((e) => window.removeEventListener(e, onActivity));
+            window.removeEventListener("focus", onReturn);
+            window.removeEventListener("online", onReturn);
+            document.removeEventListener("visibilitychange", onReturn);
         };
     }, [initial.id]);
 
@@ -78,6 +123,12 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         setProperties((prev) => prev.map((p) => (p.id === id ? { ...p, ...data } : p)));
     }
 
+    /** Mudança que o menu do campo já salvou por conta própria. Conta como edição, para uma busca em curso não a desfazer. */
+    function propertySaved(id: string, data: Partial<DbProperty>) {
+        edits.current++;
+        updateProperty(id, data);
+    }
+
     /** Mostra a mudança na hora e depois fica com a lista do servidor, que inclui o que outros mudaram. */
     async function changeOption(propertyId: string, option: OptionChange) {
         setProperties((prev) => prev.map((p) => p.id !== propertyId ? p : {
@@ -90,6 +141,8 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
 
     return {
         onSaved,
+        hold,
+        created,
         id: initial.id,
         people,
         properties,
@@ -104,7 +157,10 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
 
         async addRow(values: { propertyId: string; value: string }[] = []) {
             const row = await send<DbRow>("POST", "/rows", { values });
-            if (row) setRows((prev) => [...prev, row]);
+            if (row) {
+                setCreated((prev) => new Set(prev).add(row.id));
+                setRows((prev) => [...prev, row]);
+            }
             return row;
         },
 
@@ -118,7 +174,10 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         /** Duplica o card; a cópia entra logo abaixo dele, como o servidor a posicionou. */
         async duplicateRow(rowId: string) {
             const copy = await send<DbRow>("POST", `/rows/${rowId}/duplicate`);
-            if (copy) setRows((prev) => [...prev, copy].sort((a, b) => a.order - b.order));
+            if (copy) {
+                setCreated((prev) => new Set(prev).add(copy.id));
+                setRows((prev) => [...prev, copy].sort((a, b) => a.order - b.order));
+            }
             return copy;
         },
 
@@ -183,11 +242,12 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             if (property) setProperties((prev) => [...prev, property]);
         },
 
-        renameProperty: (id: string, name: string) => updateProperty(id, { name }),
-        changePropertyType: (id: string, type: PropertyType) => updateProperty(id, { type }),
-        updatePropertyConfig: (id: string, config: PropertyConfig) => updateProperty(id, { config }),
+        renameProperty: (id: string, name: string) => propertySaved(id, { name }),
+        changePropertyType: (id: string, type: PropertyType) => propertySaved(id, { type }),
+        updatePropertyConfig: (id: string, config: PropertyConfig) => propertySaved(id, { config }),
 
         removeProperty(id: string) {
+            edits.current++;
             setProperties((prev) => prev.filter((p) => p.id !== id));
             setRows((prev) => prev.map((r) => ({ ...r, values: r.values.filter((v) => v.propertyId !== id) })));
         },

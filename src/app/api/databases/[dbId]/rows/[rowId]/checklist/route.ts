@@ -1,5 +1,6 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { boardChanged } from "@/lib/board";
 import { clip, recordActivity } from "@/lib/card-history";
 import { checklistAccess, checklistItemSelect, createChecklistItemSchema, MAX_CHECKLIST_ITEMS } from "@/lib/checklist";
 import { prisma } from "@/lib/prisma";
@@ -33,6 +34,7 @@ export async function POST(req: Request, { params }: Ctx) {
             select: checklistItemSelect,
         });
         await recordActivity(tx, rowId, session.user.id, "CHECKLIST_ADDED", { text: clip(created.text) });
+        await boardChanged(tx, dbId);
         return created;
     });
     return Response.json(item, { status: 201 });

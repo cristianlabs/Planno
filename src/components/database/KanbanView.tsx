@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
     closestCorners, DndContext, DragOverlay, KeyboardCode, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor,
     useDroppable, useSensor, useSensors,
@@ -93,6 +93,9 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
     const dndId = useId();
     const [draft, setDraft] = useState<Board | null>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
+
+    const { hold } = db;
+    useEffect(() => (draggingId ? hold() : undefined), [draggingId, hold]);
 
     const options = status.config?.options ?? [];
     const board = draft ?? groupRows(rows, status, options);

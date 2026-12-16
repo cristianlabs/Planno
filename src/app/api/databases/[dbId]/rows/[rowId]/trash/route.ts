@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { recordActivity } from "@/lib/card-history";
+import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 
 type Ctx = { params: Promise<{ dbId: string; rowId: string }> };
@@ -27,8 +28,10 @@ export async function PATCH(_req: Request, { params }: Ctx) {
             where: { id: rowId, databaseId: dbId, deletedAt: { not: null } },
             data: { deletedAt: null },
         });
-        if (count > 0) await recordActivity(tx, rowId, session.user.id, "RESTORED");
-        return count > 0;
+        if (count === 0) return false;
+        await recordActivity(tx, rowId, session.user.id, "RESTORED");
+        await boardChanged(tx, dbId);
+        return true;
     });
     return restored ? Response.json({ ok: true }) : notFound();
 }

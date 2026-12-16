@@ -100,6 +100,15 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
                 </p>
             )}
 
+            {cardId && !openRow && (
+                <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                    Este card não está mais no quadro. Ele pode estar na Lixeira.{" "}
+                    <button onClick={closeCard} className="font-medium underline">
+                        Fechar aviso
+                    </button>
+                </p>
+            )}
+
             <FilterBar db={db} filter={filter} />
 
             <div className="pt-2">

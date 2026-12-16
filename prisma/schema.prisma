@@ -291,6 +291,8 @@ model Database {
     properties DatabaseProperty[]
     rows       DatabaseRow[]
     views      DatabaseView[]
+    /// Sobe a cada mudança no quadro. Quem está com ele aberto compara este número para saber se algo mudou.
+    version    Int                @default(0)
     createdAt  DateTime           @default(now()) @map("created_at")
     updatedAt  DateTime           @updatedAt @map("updated_at")
 

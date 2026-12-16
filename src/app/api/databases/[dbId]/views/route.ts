@@ -1,6 +1,6 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
-import { newStatusProperty } from "@/lib/board";
+import { boardChanged, newStatusProperty } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { createViewSchema } from "@/lib/validations/database";
 
@@ -51,6 +51,7 @@ export async function POST(req: Request, { params }: Ctx) {
         const view = await tx.databaseView.create({
             data: { databaseId: dbId, name: VIEW[type].name, type, order: (db.views.at(-1)?.order ?? -1) + 1 },
         });
+        await boardChanged(tx, dbId);
         return { view, property };
     });
 

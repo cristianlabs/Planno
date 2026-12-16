@@ -1,5 +1,6 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { boardChanged } from "@/lib/board";
 import { clip, recordActivity } from "@/lib/card-history";
 import { checklistAccess, checklistItemSelect, updateChecklistItemSchema } from "@/lib/checklist";
 import { prisma } from "@/lib/prisma";
@@ -34,6 +35,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
             await recordActivity(tx, rowId, userId, "CHECKLIST_RENAMED", { from: clip(before.text), to: clip(item.text) });
         if (item.done !== before.done)
             await recordActivity(tx, rowId, userId, item.done ? "CHECKLIST_DONE" : "CHECKLIST_UNDONE", { text: clip(item.text) });
+        await boardChanged(tx, dbId);
         return item;
     });
     if (!updated) return Response.json({ error: "Não encontrado" }, { status: 404 });
@@ -50,6 +52,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
         if (!item) return false;
         await tx.checklistItem.delete({ where: { id: itemId } });
         await recordActivity(tx, rowId, userId, "CHECKLIST_REMOVED", { text: clip(item.text) });
+        await boardChanged(tx, dbId);
         return true;
     });
     if (!removed) return Response.json({ error: "Não encontrado" }, { status: 404 });

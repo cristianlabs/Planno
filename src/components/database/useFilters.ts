@@ -14,7 +14,8 @@ export type Filters = typeof NO_FILTERS;
 
 export function useFilters(db: DatabaseController) {
     const [filters, setFilters] = useState(NO_FILTERS);
-    // Cards criados com o filtro ligado continuam à vista, mesmo sem combinar com ele.
+    // Cards que a pessoa cria com o filtro ligado continuam à vista, mesmo sem combinar com ele.
+    // Os que chegam de outras pessoas passam pelo filtro.
     const [known, setKnown] = useState<Set<string>>(new Set());
     const active = Object.values(filters).some(Boolean);
 
@@ -26,7 +27,7 @@ export function useFilters(db: DatabaseController) {
     return {
         filters,
         active,
-        rows: active ? db.rows.filter((row) => !known.has(row.id) || matches(db, row, filters)) : db.rows,
+        rows: active ? db.rows.filter((row) => (db.created.has(row.id) && !known.has(row.id)) || matches(db, row, filters)) : db.rows,
         set: (data: Partial<Filters>) => change({ ...filters, ...data }),
         clear: () => change(NO_FILTERS),
     };

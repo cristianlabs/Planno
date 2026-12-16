@@ -71,20 +71,22 @@ export function CellRenderer({ dbId, people, property, value, canEdit, expanded,
 function TextCell({ value, canEdit, expanded, onChange }: { value: string; canEdit: boolean; expanded?: boolean; onChange: (v: unknown) => void }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(value ?? "");
+    /** Texto ao abrir a edição: sair sem mexer não desfaz o que outra pessoa mudou nesse meio-tempo. */
+    const [original, setOriginal] = useState("");
     const inputRef = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
 
     function commit() {
         setEditing(false);
-        if (draft !== (value ?? "")) onChange(draft || null);
+        if (draft !== original) onChange(draft || null);
     }
 
     if (!editing) {
         return (
             <div
                 className={clsx("min-h-[1.75rem] w-full px-2 py-1 text-sm", expanded ? "whitespace-pre-wrap break-words" : "truncate", canEdit && "cursor-text hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded")}
-                onClick={() => { if (canEdit) { setDraft(value ?? ""); setEditing(true); } }}
+                onClick={() => { if (canEdit) { setDraft(value ?? ""); setOriginal(value ?? ""); setEditing(true); } }}
             >
                 {value ?? ""}
             </div>
@@ -111,21 +113,21 @@ function TextCell({ value, canEdit, expanded, onChange }: { value: string; canEd
 function NumberCell({ value, canEdit, onChange }: { value: number; canEdit: boolean; onChange: (v: unknown) => void }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(value != null ? String(value) : "");
+    const [original, setOriginal] = useState("");
     const inputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
 
     function commit() {
         setEditing(false);
-        const n = draft === "" ? null : Number(draft);
-        if (n !== value) onChange(n);
+        if (draft !== original) onChange(draft === "" ? null : Number(draft));
     }
 
     if (!editing) {
         return (
             <div
                 className={clsx("min-h-[1.5rem] w-full px-2 py-1 text-right text-sm", canEdit && "cursor-text hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded")}
-                onClick={() => { if (canEdit) { setDraft(value != null ? String(value) : ""); setEditing(true); } }}
+                onClick={() => { if (canEdit) { const text = value != null ? String(value) : ""; setDraft(text); setOriginal(text); setEditing(true); } }}
             >
                 {value != null ? value : ""}
             </div>

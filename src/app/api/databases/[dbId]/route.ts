@@ -4,27 +4,26 @@ import { databaseContent } from "@/lib/database-query";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
-async function getMember(dbId: string, userId: string) {
-    const db = await prisma.database.findUnique({
-        where: { id: dbId },
-        select: {
-            id: true,
-            pageId: true,
-            page: { select: { workspace: { select: { members: { where: { userId }, select: { role: true } } } } } },
-            ...databaseContent,
-        },
-    });
-    return { db, member: db?.page.workspace.members[0] ?? null };
-}
+const notFound = () => Response.json({ error: "Não encontrado" }, { status: 404 });
 
-export async function GET(_req: Request, { params }: Ctx) {
+/**
+ * O quadro inteiro. Com `?since=N`, responde 204, sem conteúdo, se ele ainda está na versão N: é o
+ * que os quadros abertos perguntam a cada poucos segundos, então essa resposta não lê os cards.
+ */
+export async function GET(req: Request, { params }: Ctx) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
     const { dbId } = await params;
-    const { db, member } = await getMember(dbId, session.user.id);
-    if (!db || !member) return Response.json({ error: "Não encontrado" }, { status: 404 });
+    const current = await prisma.database.findFirst({
+        where: { id: dbId, page: { workspace: { members: { some: { userId: session.user.id } } } } },
+        select: { version: true },
+    });
+    if (!current) return notFound();
+    if (new URL(req.url).searchParams.get("since") === String(current.version)) return new Response(null, { status: 204 });
 
-    const { page: _page, ...data } = db;
-    return Response.json(data);
+    const db = await prisma.database.findUnique({ where: { id: dbId }, select: { id: true, pageId: true, ...databaseContent } });
+    if (!db) return notFound();
+    // A versão é a lida antes dos cards: se algo mudou no meio, a próxima consulta busca de novo.
+    return Response.json({ ...db, version: current.version });
 }

@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { boardChanged } from "@/lib/board";
 import { recordActivity, rowTitle } from "@/lib/card-history";
 import { databaseContent } from "@/lib/database-query";
 import { duplicateRow } from "@/lib/duplicate";
@@ -21,7 +22,9 @@ export async function POST(_req: Request, { params }: Ctx) {
 
     const copyId = await prisma.$transaction(async (tx) => {
         const id = await duplicateRow(tx, dbId, rowId);
-        if (id) await recordActivity(tx, id, session.user.id, "CREATED", { copyOf: await rowTitle(tx, rowId) });
+        if (!id) return null;
+        await recordActivity(tx, id, session.user.id, "CREATED", { copyOf: await rowTitle(tx, rowId) });
+        await boardChanged(tx, dbId);
         return id;
     });
     if (!copyId) return Response.json({ error: "Não encontrado" }, { status: 404 });

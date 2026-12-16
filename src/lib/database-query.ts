@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
  * (ids repetidos e datas de cada valor) eram quase metade dos dados enviados junto com a página.
  */
 export const databaseContent = {
+    version: true,
     properties: { orderBy: { order: "asc" }, select: { id: true, name: true, type: true, order: true, config: true } },
     views: { orderBy: { order: "asc" }, select: { id: true, name: true, type: true, order: true, config: true } },
     rows: {

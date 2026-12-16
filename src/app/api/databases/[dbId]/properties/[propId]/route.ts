@@ -1,6 +1,7 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { Prisma } from "@prisma/client";
+import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { applyOptionChange } from "@/lib/options";
 import { updatePropertySchema } from "@/lib/validations/database";
@@ -50,6 +51,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
             data: { ...data, config: { ...config, options } as unknown as Prisma.InputJsonObject },
         });
     });
+    await boardChanged(prisma, dbId);
     return Response.json(property);
 }
 
@@ -67,5 +69,6 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (prop.type === "TITLE") return Response.json({ error: "Não é possível remover o título" }, { status: 400 });
 
     await prisma.databaseProperty.delete({ where: { id: propId } });
+    await boardChanged(prisma, dbId);
     return Response.json({ ok: true });
 }

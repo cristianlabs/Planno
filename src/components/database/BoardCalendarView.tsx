@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { DndContext, DragOverlay, type DragEndEvent } from "@dnd-kit/core";
 import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { clsx } from "clsx";
@@ -35,6 +35,9 @@ export function BoardCalendarView({ db, rows, canEdit, onOpenCard }: BoardCalend
     const isPhone = useIsPhone();
     /** No celular, o dia cuja lista aparece embaixo da grade. */
     const [selectedDay, setSelectedDay] = useState(() => new Date().getDate());
+
+    const { hold } = db;
+    useEffect(() => (dragging ? hold() : undefined), [dragging, hold]);
 
     const dateProp = db.properties.find((p) => p.type === "DATE");
     const titleId = db.properties.find((p) => p.type === "TITLE")?.id ?? "";

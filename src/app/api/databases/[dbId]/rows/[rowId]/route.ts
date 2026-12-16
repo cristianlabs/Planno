@@ -2,6 +2,7 @@ import { z } from "zod";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { recordActivity } from "@/lib/card-history";
+import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 
 type Ctx = { params: Promise<{ dbId: string; rowId: string }> };
@@ -34,6 +35,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
         data: { hiddenFromDigest: body.data.hiddenFromDigest },
     });
     if (count === 0) return Response.json({ error: "Não encontrado" }, { status: 404 });
+    await boardChanged(prisma, dbId);
     return Response.json({ ok: true, hiddenFromDigest: body.data.hiddenFromDigest });
 }
 
@@ -52,8 +54,10 @@ export async function DELETE(_req: Request, { params }: Ctx) {
             where: { id: rowId, databaseId: dbId, deletedAt: null },
             data: { deletedAt: new Date() },
         });
-        if (count > 0) await recordActivity(tx, rowId, session.user.id, "TRASHED");
-        return count > 0;
+        if (count === 0) return false;
+        await recordActivity(tx, rowId, session.user.id, "TRASHED");
+        await boardChanged(tx, dbId);
+        return true;
     });
     if (!trashed) return Response.json({ error: "Não encontrado" }, { status: 404 });
     return Response.json({ ok: true });

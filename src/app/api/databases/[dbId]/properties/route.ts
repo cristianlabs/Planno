@@ -1,5 +1,6 @@
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { createPropertySchema } from "@/lib/validations/database";
 
@@ -29,6 +30,7 @@ export async function POST(req: Request, { params }: Ctx) {
     const property = await prisma.databaseProperty.create({
         data: { databaseId: dbId, name, type, order: lastOrder + 1 },
     });
+    await boardChanged(prisma, dbId);
 
     return Response.json(property, { status: 201 });
 }

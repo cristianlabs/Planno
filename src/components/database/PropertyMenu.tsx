@@ -34,6 +34,8 @@ export function PropertyHeader({
 }: PropertyMenuProps) {
     const [open, setOpen] = useState(false);
     const [name, setName] = useState(property.name);
+    /** Nome ao abrir o menu: fechar sem mexer não desfaz o nome que outra pessoa deu nesse meio-tempo. */
+    const [original, setOriginal] = useState("");
     const ref = useRef<HTMLDivElement>(null);
     const url = `/api/databases/${dbId}/properties/${property.id}`;
 
@@ -48,6 +50,7 @@ export function PropertyHeader({
     function toggle() {
         if (open) return close();
         setName(property.name);
+        setOriginal(property.name);
         setOpen(true);
     }
 
@@ -55,7 +58,7 @@ export function PropertyHeader({
     async function close() {
         setOpen(false);
         const next = name.trim();
-        if (!next || next === property.name) return;
+        if (!next || next === original) return;
         const res = await patch({ name: next });
         if (res.ok) onRename(property.id, next);
     }

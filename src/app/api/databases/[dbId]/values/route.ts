@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { recordValueChange } from "@/lib/card-history";
+import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { setValueSchema } from "@/lib/validations/database";
 
@@ -79,6 +80,7 @@ export async function PUT(req: Request, { params }: Ctx) {
             }),
         ]);
         await record(assigned);
+        await boardChanged(prisma, dbId);
         return Response.json(result);
     }
 
@@ -88,6 +90,7 @@ export async function PUT(req: Request, { params }: Ctx) {
         update: { value },
     });
     await record(body.data.value ?? null);
+    await boardChanged(prisma, dbId);
 
     return Response.json(result);
 }

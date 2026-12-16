@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -94,6 +95,7 @@ export async function POST(req: Request, { params }: Ctx) {
             include: { values: true },
         });
         await recordActivity(tx, created.id, session.user.id, "CREATED");
+        await boardChanged(tx, dbId);
         return created;
     });
 
@@ -133,9 +135,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
             await renumber(tx, dbId);
             position = await positionFor(tx, dbId, rowId, afterId, beforeId);
         }
-        if (position === undefined || position === null) return undefined;
-        await tx.databaseRow.update({ where: { id: rowId }, data: { order: position } });
-        return position;
+        if (position !== undefined && position !== null)
+            await tx.databaseRow.update({ where: { id: rowId }, data: { order: position } });
+        await boardChanged(tx, dbId);
+        return position ?? undefined;
     });
 
     return Response.json({ ok: true, order });

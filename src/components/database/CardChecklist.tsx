@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -22,6 +22,9 @@ export function CardChecklist({ db, row, canEdit }: CardChecklistProps) {
     const items = row.checklist ?? [];
     const [adding, setAdding] = useState("");
     const [hideDone, setHideDone] = useState(false);
+    const [dragging, setDragging] = useState(false);
+    const { hold } = db;
+    useEffect(() => (dragging ? hold() : undefined), [dragging, hold]);
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -42,6 +45,7 @@ export function CardChecklist({ db, row, canEdit }: CardChecklistProps) {
     }
 
     function onDragEnd({ active, over }: DragEndEvent) {
+        setDragging(false);
         if (!over || active.id === over.id) return;
         const from = items.findIndex((i) => i.id === active.id);
         const to = items.findIndex((i) => i.id === over.id);
@@ -86,7 +90,7 @@ export function CardChecklist({ db, row, canEdit }: CardChecklistProps) {
                 </div>
             )}
 
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => setDragging(true)} onDragEnd={onDragEnd} onDragCancel={() => setDragging(false)}>
                 <SortableContext items={visible.map((i) => i.id)} strategy={verticalListSortingStrategy}>
                     <ul className="flex flex-col">
                         {visible.map((item) => (
@@ -123,11 +127,13 @@ function ChecklistRow({ item, canEdit, canDrag, db, rowId }: { item: ChecklistIt
     const saving = isSaving(item);
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, disabled: !canDrag || saving });
     const [editing, setEditing] = useState<string | null>(null);
+    /** Texto ao abrir a edição: sair sem mexer não desfaz o que outra pessoa mudou nesse meio-tempo. */
+    const [original, setOriginal] = useState("");
 
     function save() {
         const text = editing?.trim();
         setEditing(null);
-        if (text && text !== item.text) void db.updateChecklistItem(rowId, item, { text });
+        if (text && text !== original) void db.updateChecklistItem(rowId, item, { text });
     }
 
     return (
@@ -171,7 +177,7 @@ function ChecklistRow({ item, canEdit, canDrag, db, rowId }: { item: ChecklistIt
                 />
             ) : (
                 <span
-                    onClick={() => { if (canEdit && !saving) setEditing(item.text); }}
+                    onClick={() => { if (canEdit && !saving) { setOriginal(item.text); setEditing(item.text); } }}
                     className={clsx(
                         "min-w-0 flex-1 break-words py-0.5 text-sm",
                         item.done && "text-neutral-400 line-through",

@@ -61,6 +61,8 @@ export interface DbView {
 export interface DatabaseData {
     id: string;
     pageId: string;
+    /** Sobe a cada mudança no quadro. */
+    version: number;
     properties: DbProperty[];
     rows: DbRow[];
     views: DbView[];

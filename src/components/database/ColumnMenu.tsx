@@ -21,18 +21,21 @@ const ITEM_CLASS =
 export function ColumnMenu({ column, isFirst, isLast, cardCount, onChange }: ColumnMenuProps) {
     const [open, setOpen] = useState(false);
     const [name, setName] = useState(column.name);
+    /** Nome ao abrir o menu: fechar sem mexer não desfaz o nome que outra pessoa deu nesse meio-tempo. */
+    const [original, setOriginal] = useState("");
     const ref = useRef<HTMLSpanElement>(null);
 
     function toggle() {
         if (open) return close();
         setName(column.name);
+        setOriginal(column.name);
         setOpen(true);
     }
 
     /** Fecha o menu, salva o nome e a marcação, se mudaram, e move a coluna `step` posições. */
     function close(step = 0, done = isDoneColumn(column)) {
         setOpen(false);
-        const newName = name.trim() || column.name;
+        const newName = (name !== original && name.trim()) || column.name;
         if (newName === column.name && step === 0 && done === isDoneColumn(column)) return;
         onChange({ action: "update", id: column.id, name: newName, done, step });
     }
