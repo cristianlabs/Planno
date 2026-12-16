@@ -28,6 +28,8 @@ Os testes chamam as rotas da API direto, num banco separado (`taskflow_test`), c
 
 `npm run test:watch` roda de novo a cada arquivo salvo.
 
+No GitHub, o fluxo `.github/workflows/testes.yml` roda lint, tipos, testes e build a cada envio para a `main` e em cada pull request. Ele também falha se o `prisma/schema.prisma` mudou sem uma migration. O resultado aparece na aba Actions e ao lado de cada commit.
+
 ## Publicar na Vercel, com banco no Neon
 
 Preencha na Vercel `DATABASE_URL` (endereço do Neon com `-pooler`), `DATABASE_URL_UNPOOLED` (sem `-pooler`), `AUTH_SECRET`, `APP_URL`, `SMTP_URL`, `EMAIL_FROM` e `CRON_SECRET`.

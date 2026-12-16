@@ -1,0 +1,82 @@
+name: Testes
+
+# Roda a cada envio para a main e em cada pull request. Se algo falhar, o GitHub avisa por e-mail
+# quem enviou e marca o commit com um X vermelho.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# O fluxo só lê o código: não precisa escrever nada no repositório.
+permissions:
+  contents: read
+
+# Um envio novo para o mesmo pull request cancela a rodada antiga. Na main, cada envio roda até o
+# fim, para dar para saber qual commit quebrou.
+concurrency:
+  group: testes-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        # A mesma versão do docker-compose.yml.
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: taskflow
+          POSTGRES_PASSWORD: taskflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U taskflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Banco descartável, que só existe durante a rodada. Nenhum segredo de verdade entra aqui.
+      TEST_DATABASE_URL: postgresql://taskflow:taskflow@localhost:5432/taskflow_test
+      DATABASE_URL: postgresql://taskflow:taskflow@localhost:5432/taskflow_test
+      AUTH_SECRET: so-para-o-build-dos-testes
+      NEXT_TELEMETRY_DISABLED: 1
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # A mesma versão do dockerfile.
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar o cliente do Prisma e os tipos das rotas
+        id: preparo
+        run: npx prisma generate && npx next typegen
+
+      # As checagens abaixo rodam todas, mesmo que outra falhe, para mostrar todos os problemas de uma vez.
+      - name: Lint
+        run: npm run lint
+
+      - name: Tipos
+        if: ${{ !cancelled() && steps.preparo.outcome == 'success' }}
+        run: npx tsc --noEmit
+
+      - name: Testes
+        if: ${{ !cancelled() && steps.preparo.outcome == 'success' }}
+        run: npm test
+
+      # Os testes acabaram de aplicar as migrations num banco vazio. Se o resultado não for igual ao
+      # schema.prisma, alguém mudou o schema e esqueceu de criar a migration.
+      - name: Migrations em dia com o schema
+        if: ${{ !cancelled() && steps.preparo.outcome == 'success' }}
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+
+      - name: Build
+        if: ${{ !cancelled() && steps.preparo.outcome == 'success' }}
+        run: npm run build
