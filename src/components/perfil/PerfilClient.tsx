@@ -5,6 +5,7 @@ import { User, Mail, FileText, Lock, Building2, Calendar, Check, AlertCircle } f
 import { clsx } from "clsx";
 import { signOut, useSession } from "next-auth/react";
 import { AVATAR_COLORS, avatarColorClass, type AvatarColor } from "@/components/ui/Avatar";
+import { TwoFactorCard } from "./TwoFactorCard";
 import { passwordSchema } from "@/lib/validations/auth";
 
 interface UserData {
@@ -27,6 +28,7 @@ interface WorkspaceInfo {
 
 interface Props {
     user: UserData;
+    twoFactor: { enabled: boolean; recoveryLeft: number };
     workspaces: WorkspaceInfo[];
     pageCount: number;
 }
@@ -46,7 +48,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 type Tab = "dados" | "seguranca";
 
-export function PerfilClient({ user, workspaces, pageCount }: Props) {
+export function PerfilClient({ user, twoFactor, workspaces, pageCount }: Props) {
     const [tab, setTab] = useState<Tab>("dados");
 
     // Dados básicos
@@ -326,7 +328,9 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
             )}
 
             {}
-            {tab === "seguranca" && (
+            {/* Escondida, e não retirada: trocar de aba no meio da ativação não perde os códigos de recuperação. */}
+            <div className={clsx("flex flex-col gap-5", tab !== "seguranca" && "hidden")}>
+                <TwoFactorCard {...twoFactor} />
                 <div className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
                     <h3 className="mb-4 font-semibold text-neutral-800 dark:text-neutral-200">Alterar senha</h3>
                     <div className="flex flex-col gap-4">
@@ -367,7 +371,7 @@ export function PerfilClient({ user, workspaces, pageCount }: Props) {
                         </button>
                     </div>
                 </div>
-            )}
+            </div>
         </div>
     );
 }

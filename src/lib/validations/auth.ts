@@ -12,7 +12,15 @@ export const passwordSchema = z
 export const loginSchema = z.object({
     email: emailSchema,
     password: z.string().min(1, "Senha obrigatória"),
+    /** Código do aplicativo ou de recuperação, para quem ligou o login em duas etapas. */
+    code: z.string().max(40).optional(),
 });
+
+const code = z.string({ error: "Código obrigatório" }).trim().min(1, "Código obrigatório").max(40, "Código inválido");
+const currentPassword = z.string({ error: "Senha atual obrigatória" }).min(1, "Senha atual obrigatória").max(200, "Senha atual incorreta");
+export const startTwoFactorSchema = z.object({ password: currentPassword });
+export const confirmTwoFactorSchema = z.object({ code });
+export const changeTwoFactorSchema = z.object({ password: currentPassword, code });
 
 export const cadastroSchema = z.object({
     name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),

@@ -14,8 +14,21 @@ export function clientAddress(headers: Headers) {
     return headers.get("x-forwarded-for")?.split(",")[0].trim() || headers.get("x-real-ip") || "desconhecido";
 }
 
+/** Códigos errados do login em duas etapas, somando todos os lugares. */
+const MAX_CODES = 10;
+
 const accountKey = (email: string, address: string) => `${email}|${address}`;
 const addressKey = (address: string) => `endereco|${address}`;
+
+const codeKey = (userId: string) => `codigo|${userId}`;
+
+const forgetExpired = () => prisma.loginAttempt.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+const count = (key: string) =>
+    prisma.loginAttempt.upsert({
+        where: { key },
+        create: { key, count: 1, expiresAt: new Date(Date.now() + WINDOW_MS) },
+        update: { count: { increment: 1 } },
+    });
 
 /**
  * Conta uma tentativa de senha e devolve se ela pode continuar. Chame antes de conferir a senha,
@@ -24,15 +37,8 @@ const addressKey = (address: string) => `endereco|${address}`;
  * alguém de propósito não impede essa pessoa de entrar de onde ela está.
  */
 export async function allowAttempt(email: string, address: string) {
-    const now = Date.now();
-    const count = (key: string) =>
-        prisma.loginAttempt.upsert({
-            where: { key },
-            create: { key, count: 1, expiresAt: new Date(now + WINDOW_MS) },
-            update: { count: { increment: 1 } },
-        });
     const [, account, all] = await prisma.$transaction([
-        prisma.loginAttempt.deleteMany({ where: { expiresAt: { lt: new Date(now) } } }),
+        forgetExpired(),
         count(accountKey(email, address)),
         count(addressKey(address)),
     ]);
@@ -42,4 +48,18 @@ export async function allowAttempt(email: string, address: string) {
 /** Depois de acertar a senha. O limite geral do lugar continua, para não ser zerado com uma conta própria. */
 export async function clearAttempts(email: string, address: string) {
     await prisma.loginAttempt.deleteMany({ where: { key: accountKey(email, address) } });
+}
+
+/**
+ * Conta uma tentativa de código e devolve se ela pode continuar. Só chega aqui quem já acertou a
+ * senha, então o limite vale para a conta toda: um código tem 6 números, e quem roubou a senha
+ * poderia testar muitos a partir de vários lugares.
+ */
+export async function allowCode(userId: string) {
+    const [, codes] = await prisma.$transaction([forgetExpired(), count(codeKey(userId))]);
+    return codes.count <= MAX_CODES;
+}
+
+export async function clearCodes(userId: string) {
+    await prisma.loginAttempt.deleteMany({ where: { key: codeKey(userId) } });
 }

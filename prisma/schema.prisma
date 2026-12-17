@@ -60,11 +60,28 @@ model User {
     notifications    Notification[]
     calendarEvents   CalendarEvent[]
     passwordResets   PasswordReset[]
+    twoFactor        TwoFactor?
     favorites        Favorite[]
     cardActivities   CardActivity[]
     pageVersions     PageVersion[]
 
     @@map("users")
+}
+
+/// Login em duas etapas: além da senha, um código do aplicativo autenticador.
+model TwoFactor {
+    userId        String    @id @map("user_id")
+    user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    /// Segredo dividido com o aplicativo, cifrado com uma chave que vem do AUTH_SECRET.
+    secret        String
+    /// Vazio enquanto a pessoa não confirmou o primeiro código: até lá, o login não pede código.
+    confirmedAt   DateTime? @map("confirmed_at")
+    /// Intervalo de 30 segundos do último código aceito: um código não vale duas vezes.
+    lastStep      Int       @default(0) @map("last_step")
+    /// Hash dos códigos de recuperação que ainda não foram usados.
+    recoveryCodes String[]  @default([]) @map("recovery_codes")
+
+    @@map("two_factors")
 }
 
 /// Pedido de redefinição de senha. O código vai por e-mail; aqui fica só o hash dele.

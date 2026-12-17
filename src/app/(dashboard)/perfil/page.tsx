@@ -11,9 +11,11 @@ export default async function PerfilPage() {
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, name: true, email: true, avatar: true, avatarColor: true, bio: true, weeklyDigest: true, createdAt: true },
+    select: { id: true, name: true, email: true, avatar: true, avatarColor: true, bio: true, weeklyDigest: true, createdAt: true, twoFactor: { select: { confirmedAt: true, recoveryCodes: true } } },
   });
   if (!user) redirect("/login");
+  // Os códigos, mesmo em hash, não vão para o navegador: só a quantidade.
+  const { twoFactor, ...profile } = user;
 
   const workspaces = await prisma.workspaceMember.findMany({
     where: { userId: session.user.id },
@@ -28,7 +30,8 @@ export default async function PerfilPage() {
 
   return (
     <PerfilClient
-      user={user}
+      user={profile}
+      twoFactor={{ enabled: !!twoFactor?.confirmedAt, recoveryLeft: twoFactor?.recoveryCodes.length ?? 0 }}
       workspaces={workspaces.map((m) => ({ ...m.workspace, role: m.role }))}
       pageCount={pageCount}
     />

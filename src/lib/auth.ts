@@ -1,12 +1,16 @@
 import NextAuth, {CredentialsSignin} from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import bcrypt from "bcrypt";
-import {allowAttempt, clearAttempts, clientAddress} from "@/lib/login-attempts";
+import {checkLogin, type LoginProblem} from "@/lib/login";
+import {clientAddress} from "@/lib/login-attempts";
 import {prisma} from "@/lib/prisma";
 import {loginSchema} from "@/lib/validations/auth";
 
-class TooManyAttempts extends CredentialsSignin {
-    code = "too_many_attempts";
+/** A tela de login recebe o `code` e decide o que mostrar. */
+class LoginRefused extends CredentialsSignin {
+    constructor(problem: LoginProblem){
+        super();
+        this.code = problem;
+    }
 }
 
 export const{
@@ -25,20 +29,14 @@ export const{
             credentials: {
                 email: {label: "Email", type: "email"},
                 password: {label: "Senha", type: "password"},
+                code: {label: "Código", type: "text"},
         },
         async authorize(credentials, request){
             const parsed = loginSchema.safeParse(credentials);
             if(!parsed.success) return null;
-            const {email, password} = parsed.data;
-            const address = clientAddress(request.headers);
-            if(!(await allowAttempt(email, address))) throw new TooManyAttempts();
-            const user = await prisma.user.findUnique({
-                where: {email},
-            });
+            const {user, problem} = await checkLogin(parsed.data, clientAddress(request.headers));
+            if(problem) throw new LoginRefused(problem);
             if(!user) return null;
-            const valid = await bcrypt.compare(password, user.password);
-            if(!valid) return null;
-            await clearAttempts(email, address);
             return{
                 id: user.id,
                 name: user.name,

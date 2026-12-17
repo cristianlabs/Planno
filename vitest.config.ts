@@ -19,6 +19,7 @@ export default defineConfig({
             DATABASE_URL_UNPOOLED: TEST_DATABASE_URL,
             APP_URL: "https://planno.test",
             SMTP_URL: "",
+            AUTH_SECRET: "so-para-os-testes",
         },
     },
 });

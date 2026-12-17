@@ -60,6 +60,18 @@ Para ver o que está acontecendo:
 docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f app
 ```
 
+## Login em duas etapas
+
+Cada pessoa liga o seu em Perfil, na aba Segurança. O login passa a pedir também um código do aplicativo autenticador do celular, e os códigos de recuperação servem para quem perde o aparelho.
+
+Quem ficou sem o celular **e** sem os códigos de recuperação só volta com a ajuda de quem tem acesso ao banco. Confirme antes, por outro meio, que é a própria pessoa pedindo, e rode no banco (no Neon, pelo SQL Editor):
+
+```sql
+DELETE FROM two_factors WHERE user_id = (SELECT id FROM users WHERE email = 'pessoa@exemplo.com');
+```
+
+Os segredos ficam cifrados com o `AUTH_SECRET`. Se ele for trocado, os códigos do aplicativo param de funcionar: cada pessoa entra com um código de recuperação, usa outro para desligar e liga de novo.
+
 ## Aviso de erros
 
 Preencha `ERROR_EMAIL` com o endereço de quem cuida do app (ou vários, separados por vírgula). Quando algo quebra, no servidor ou na tela de alguém que entrou no app, essa pessoa recebe um e-mail com o erro, onde foi e o código que apareceu na tela. O mesmo erro gera no máximo um e-mail por hora, e todos somados, dez.
