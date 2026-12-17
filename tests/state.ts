@@ -10,8 +10,17 @@ export interface SentMail {
     html?: string;
 }
 
+/** Notificação entregue a um aparelho. */
+export interface SentPush {
+    endpoint: string;
+    message: { title: string; body: string; url: string; tag: string };
+}
+
 export const state = {
     session: null as TestSession | null,
     mails: [] as SentMail[],
+    pushes: [] as SentPush[],
+    /** Código com que o serviço de notificações recusa cada aparelho. */
+    refusedPushes: new Map<string, number>(),
     pending: [] as Promise<unknown>[],
 };

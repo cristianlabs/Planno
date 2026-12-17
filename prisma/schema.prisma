@@ -64,8 +64,27 @@ model User {
     favorites        Favorite[]
     cardActivities   CardActivity[]
     pageVersions     PageVersion[]
+    pushSubscriptions PushSubscription[]
 
     @@map("users")
+}
+
+/// Aparelho em que a pessoa ligou as notificações.
+model PushSubscription {
+    id        String   @id @default(cuid())
+    userId    String   @map("user_id")
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    /// Endereço do aparelho no serviço de notificações do navegador (Google, Apple, Mozilla ou Microsoft).
+    endpoint  String   @unique
+    /// Chaves do aparelho, com que cada aviso é cifrado.
+    p256dh    String
+    auth      String
+    createdAt DateTime @default(now()) @map("created_at")
+    /// Última vez que o app foi aberto neste aparelho.
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([userId])
+    @@map("push_subscriptions")
 }
 
 /// Login em duas etapas: além da senha, um código do aplicativo autenticador.

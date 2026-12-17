@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { boardChanged } from "@/lib/board";
 import { commentsVersion } from "@/lib/comments-version";
 import { prisma } from "@/lib/prisma";
+import { pushLater } from "@/lib/push";
 import { z } from "zod";
 
 type Ctx = { params: Promise<{ pageId: string }> };
@@ -78,12 +79,12 @@ export async function POST(req: Request, { params }: Ctx) {
     // Só dá para mencionar quem participa do workspace.
     const mentioned = [...new Set(parsed.data.mentionIds)].filter((id) => members.some((m) => m.userId === id));
 
-    const comment = await prisma.$transaction(async (tx) => {
+    const { comment, notifications } = await prisma.$transaction(async (tx) => {
         const created = await tx.comment.create({
             data: { body, pageId, rowId, authorId, mentions: { create: mentioned.map((userId) => ({ userId })) } },
             include: commentInclude,
         });
-        await tx.notification.createMany({
+        const notifications = await tx.notification.createManyAndReturn({
             data: mentioned
                 .filter((userId) => userId !== authorId)
                 .map((userId) => ({
@@ -100,8 +101,9 @@ export async function POST(req: Request, { params }: Ctx) {
                 })),
         });
         if (row) await boardChanged(tx, row.databaseId);
-        return created;
+        return { comment: created, notifications };
     });
+    pushLater(notifications);
 
     return Response.json(comment, { status: 201 });
 }

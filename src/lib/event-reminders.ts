@@ -12,13 +12,15 @@ const DEFAULT_DURATION_MS = 60 * 60_000;
  * o criou, ou para todo o workspace. Roda quando o sino consulta, como os avisos de prazo.
  * Cada evento avisa uma vez por horário de início; se o horário mudar, vem um lembrete novo.
  * Quem abre o app depois de o evento terminar não recebe mais o lembrete.
+ * Com `allDay: false`, os eventos de dia inteiro ficam para a próxima vez. Devolve só os lembretes novos.
  */
-export async function createEventReminders(userId: string, now = new Date()) {
+export async function createEventReminders(userId: string, now = new Date(), { allDay = true } = {}) {
     const windowStart = new Date(now.getTime() - 24 * 60 * 60_000);
     const windowEnd = new Date(now.getTime() + MAX_REMIND_MINUTES * 60_000);
     const events = await prisma.calendarEvent.findMany({
         where: {
             remindMinutes: { not: null },
+            ...(!allDay && { allDay: false }),
             workspace: { members: { some: { userId } } },
             AND: [
                 { OR: [{ createdById: userId }, { remindEveryone: true }] },
@@ -44,9 +46,9 @@ export async function createEventReminders(userId: string, now = new Date()) {
             })
             .map((o) => ({ ...e, startAt: o.startAt }))
     );
-    if (due.length === 0) return;
+    if (due.length === 0) return [];
 
-    await prisma.notification.createMany({
+    return prisma.notification.createManyAndReturn({
         data: due.map((e) => {
             const page = e.page && !e.page.deleted ? e.page : null;
             return {

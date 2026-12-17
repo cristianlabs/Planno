@@ -34,6 +34,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
         data.password = await bcrypt.hash(newPassword.data, 12);
         // Encerra todas as sessões abertas, inclusive esta: a pessoa entra de novo com a senha nova.
         data.sessionVersion = { increment: 1 };
+        // As notificações param nos aparelhos e voltam em cada um quando a pessoa entrar nele.
+        data.pushSubscriptions = { deleteMany: {} };
     }
 
     const user = await prisma.user.update({

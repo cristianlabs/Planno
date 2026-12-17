@@ -26,6 +26,7 @@ import { Popover } from "@/components/ui/Popover";
 import { SidebarPageTree } from "./SidebarPageTree";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { usePagesStore } from "@/stores/pages";
+import { pausePush } from "@/lib/push-client";
 import { useLiveCheck } from "@/components/useLiveCheck";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 
@@ -307,7 +308,7 @@ export function Sidebar() {
                                 Meu perfil
                             </Link>
                             <button
-                                onClick={() => signOut({ callbackUrl: "/login" })}
+                                onClick={() => pausePush().catch(() => {}).finally(() => signOut({ callbackUrl: "/login" }))}
                                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
                             >
                                 <LogOut className="h-4 w-4 text-neutral-500" />

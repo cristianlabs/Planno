@@ -34,7 +34,7 @@ Os testes chamam as rotas da API direto, num banco separado (`taskflow_test`), c
 npm run test:e2e
 ```
 
-Monta o app, sobe em http://localhost:3100 e o usa no Chrome como uma pessoa faria: criar conta, entrar, arrastar um card, escrever numa página, comentar e abrir no celular. Também falha se alguma tela der erro de JavaScript. Precisa do Google Chrome instalado, mas não usa o seu perfil nem abre janela (para ver acontecendo, `npm run test:e2e -- --headed`). Usa o mesmo banco `taskflow_test`, então não roda junto com o `npm test`. Os percursos ficam em `e2e/`.
+Monta o app, sobe em http://localhost:3100 e o usa no Chrome como uma pessoa faria: criar conta, entrar, arrastar um card, escrever numa página, comentar, receber uma notificação e abrir no celular. Também falha se alguma tela der erro de JavaScript. Precisa do Google Chrome instalado, mas não usa o seu perfil nem abre janela (para ver acontecendo, `npm run test:e2e -- --headed`). Usa o mesmo banco `taskflow_test`, então não roda junto com o `npm test`. Os percursos ficam em `e2e/`.
 
 Quando um teste falha, a imagem da tela e a gravação ficam em `test-results/`. Para ver a gravação passo a passo: `npx playwright show-trace test-results/<pasta>/trace.zip`.
 
@@ -81,6 +81,17 @@ DELETE FROM two_factors WHERE user_id = (SELECT id FROM users WHERE email = 'pes
 ```
 
 Os segredos ficam cifrados com o `AUTH_SECRET`. Se ele for trocado, os códigos do aplicativo param de funcionar: cada pessoa entra com um código de recuperação, usa outro para desligar e liga de novo.
+
+## Notificações no celular
+
+Cada pessoa liga em Perfil, em "Notificações neste aparelho". Chegam os mesmos avisos do sino: menções, cards atribuídos, prazos e lembretes de eventos. No iPhone e no iPad é preciso antes adicionar o Planno à tela de início, pelo Safari, e abrir por lá. Fora do `localhost`, só funciona com HTTPS.
+
+Não há chave para configurar: ela sai do `AUTH_SECRET`. Se ele for trocado, cada aparelho volta a receber quando a pessoa abrir o app nele.
+
+Menções e atribuições saem na hora. Prazos e lembretes dependem do agendador, que chama `/api/cron/avisos` com o `CRON_SECRET`:
+
+- **Servidor próprio:** a cada 5 minutos, pelo serviço `cron`. Os prazos saem a partir das 8h.
+- **Vercel:** uma vez por dia, às 8h, porque o plano gratuito não permite mais que isso. Os prazos chegam, mas um lembrete como "30 minutos antes" só chega se a pessoa estiver com o app aberto em algum lugar. Para ter os lembretes na hora, no plano pago troque o horário de `/api/cron/avisos` no `vercel.json` para `*/5 * * * *`, ou faça um agendador externo chamar esse endereço com o cabeçalho `Authorization: Bearer <CRON_SECRET>`. Com chamadas frequentes, o banco no Neon deixa de hibernar.
 
 ## Aviso de erros
 

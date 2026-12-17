@@ -60,6 +60,8 @@ export async function PUT(req: Request) {
             where: { id: reset.userId },
             data: { password, sessionVersion: { increment: 1 } },
         });
+        // Os aparelhos com notificações também saem: um deles pode ser de quem tinha a senha.
+        await tx.pushSubscription.deleteMany({ where: { userId: reset.userId } });
         // Quem estava bloqueado por errar a senha já pode entrar com a nova.
         await tx.loginAttempt.deleteMany({ where: { key: { startsWith: `${user.email}|` } } });
         await tx.passwordReset.deleteMany({ where: { userId: reset.userId } });

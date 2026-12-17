@@ -6,61 +6,18 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { Popover } from "@/components/ui/Popover";
 import { localDate } from "@/lib/cards";
+import { dueText, eventHref, eventText, pageHref, type NotificationData } from "@/lib/notification-text";
 
 interface Notif {
   id: string;
   type: string;
   read: boolean;
-  data: {
-    pageId?: string;
-    rowId?: string | null;
-    pageTitle?: string;
-    authorName?: string;
-    body?: string;
-    /** Prazo do card, nos avisos de prazo. */
-    due?: string;
-    /** Nos lembretes de evento. */
-    eventId?: string;
-    startAt?: string;
-    allDay?: boolean;
-  };
+  data: NotificationData;
   createdAt: string;
 }
 
 const POLL_EVERY = 60_000;
 const IDLE_AFTER = 5 * 60_000;
-
-/** "vence hoje", "vence amanhã" ou "venceu em 03/12", contado a partir de hoje. */
-function dueText(due: string) {
-  if (due === localDate()) return "vence hoje";
-  if (due === localDate(1)) return "vence amanhã";
-  if (due > localDate()) return `vence em ${due.split("-").reverse().slice(0, 2).join("/")}`;
-  return `venceu em ${due.split("-").reverse().slice(0, 2).join("/")}`;
-}
-
-/** "começa em 30 min", "começa às 10:00", "amanhã às 10:00", "começou às 10:00", "hoje (dia inteiro)". */
-function eventText(startAt: string, allDay: boolean) {
-  const start = new Date(startAt);
-  const day = start.toLocaleDateString("en-CA");
-  const time = start.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  const today = new Date().toLocaleDateString("en-CA");
-  const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString("en-CA");
-  const date = start.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
-  if (allDay) return day === today ? "é hoje" : day === tomorrow ? "é amanhã" : `é ${date}`;
-  const minutes = Math.round((start.getTime() - Date.now()) / 60_000);
-  if (minutes < 0) return `começou às ${time}`;
-  if (minutes < 60 && day === today) return minutes <= 1 ? "começa agora" : `começa em ${minutes} min`;
-  if (day === today) return `começa às ${time}`;
-  if (day === tomorrow) return `amanhã às ${time}`;
-  return `${date} às ${time}`;
-}
-
-/** O lembrete leva ao evento no Calendário, já no mês certo. */
-function eventHref(eventId: string, startAt: string) {
-  const d = new Date(startAt);
-  // `inicio` escolhe a repetição certa quando o evento se repete no mês.
-  return `/calendario?mes=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}&evento=${eventId}&inicio=${encodeURIComponent(startAt)}`;
-}
 
 export function NotificationBell() {
   const [notifs, setNotifs] = useState<Notif[]>([]);
@@ -203,7 +160,7 @@ export function NotificationBell() {
                     ) : n.type === "DUE" && n.data.due ? (
                       <p className="text-xs text-neutral-700 dark:text-neutral-300">
                         <Link
-                          href={`/paginas/${n.data.pageId}?card=${n.data.rowId}`}
+                          href={pageHref(n.data)}
                           onClick={() => { markRead(n.id); setOpen(false); }}
                           className="font-medium text-blue-600 hover:underline"
                         >
@@ -217,7 +174,7 @@ export function NotificationBell() {
                         <p className="text-xs text-neutral-700 dark:text-neutral-300">
                           <span className="font-medium">{n.data.authorName}</span> {n.type === "ASSIGNED" ? "atribuiu um card a você" : "mencionou você"}
                           {n.data.pageTitle && (
-                            <> em <Link href={n.data.pageId ? `/paginas/${n.data.pageId}${n.data.rowId ? `?card=${n.data.rowId}` : ""}` : "#"} onClick={() => { markRead(n.id); setOpen(false); }} className="font-medium text-blue-600 hover:underline">{n.data.pageTitle}</Link></>
+                            <> em <Link href={n.data.pageId ? pageHref(n.data) : "#"} onClick={() => { markRead(n.id); setOpen(false); }} className="font-medium text-blue-600 hover:underline">{n.data.pageTitle}</Link></>
                           )}
                         </p>
                         {n.data.body && (

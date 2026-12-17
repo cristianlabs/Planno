@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import { Avatar } from "@/components/ui/Avatar";
@@ -158,13 +159,15 @@ function CommentForm({ members, onSubmit }: { members: Member[]; onSubmit: (body
         const caret = input.selectionStart;
         const start = text.lastIndexOf("@", caret - 1);
         const before = `${text.slice(0, start)}@${member.name} `;
-        setText(before + text.slice(caret));
-        setMentioned((prev) => [...prev, member]);
-        setQuery(null);
-        requestAnimationFrame(() => {
-            input.focus();
-            input.setSelectionRange(before.length, before.length);
+        // O texto entra na tela já, para o cursor ir ao lugar antes da próxima tecla. Deixar para depois
+        // embaralhava as letras de quem digita rápido.
+        flushSync(() => {
+            setText(before + text.slice(caret));
+            setMentioned((prev) => [...prev, member]);
+            setQuery(null);
         });
+        input.focus();
+        input.setSelectionRange(before.length, before.length);
     }
 
     async function submit() {

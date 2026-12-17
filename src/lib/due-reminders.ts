@@ -9,14 +9,15 @@ const OVERDUE_DAYS = 7;
  * Cria no sino o aviso dos cards da pessoa que vencem hoje ou amanhã, ou que venceram nesta semana.
  * Roda quando o sino consulta, e não num horário fixo, então funciona sem agendador de tarefas.
  * Cada card avisa uma vez por data de prazo: se o prazo mudar, vem um aviso novo.
+ * Quem ligou as notificações no celular recebe também pelo agendador. Devolve só os avisos novos.
  */
 export async function createDueReminders(userId: string) {
     const from = localDate(-OVERDUE_DAYS);
     const until = localDate(1);
     const due = (await openTasks(userId)).filter((t) => t.due && t.due >= from && t.due <= until);
-    if (due.length === 0) return;
+    if (due.length === 0) return [];
 
-    await prisma.notification.createMany({
+    return prisma.notification.createManyAndReturn({
         data: due.map((task) => ({
             userId,
             type: "DUE",

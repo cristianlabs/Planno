@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { recordValueChange } from "@/lib/card-history";
 import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
+import { pushLater } from "@/lib/push";
 import { statusChanged } from "@/lib/repeat-card";
 import { setValueSchema } from "@/lib/validations/database";
 
@@ -50,7 +51,7 @@ export async function PUT(req: Request, { params }: Ctx) {
         const assigned = userIds(value);
         const title = row.values.find((v) => v.propertyId !== propertyId)?.value;
 
-        const [result] = await prisma.$transaction([
+        const [result, , created] = await prisma.$transaction([
             prisma.databaseValue.upsert({
                 where: key,
                 create: { rowId, propertyId, value: assigned },
@@ -64,7 +65,7 @@ export async function PUT(req: Request, { params }: Ctx) {
                     data: { path: ["rowId"], equals: rowId },
                 },
             }),
-            prisma.notification.createMany({
+            prisma.notification.createManyAndReturn({
                 data: assigned
                     .filter((id) => !before.includes(id) && id !== session.user.id)
                     .map((userId) => ({
@@ -80,6 +81,7 @@ export async function PUT(req: Request, { params }: Ctx) {
                     })),
             }),
         ]);
+        pushLater(created);
         await record(assigned);
         await boardChanged(prisma, dbId);
         return Response.json(result);
