@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { boardChanged } from "@/lib/board";
+import { commentsVersion } from "@/lib/comments-version";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
@@ -25,7 +26,10 @@ async function getPage(pageId: string, userId: string) {
     return { page, members, member: members.find((m) => m.userId === userId) ?? null };
 }
 
-/** Comentários da página ou, com `?rowId=`, de um card dela. */
+/**
+ * Comentários da página ou, com `?rowId=`, de um card dela. Com `?since=`, responde 204, sem conteúdo,
+ * se nada mudou desde aquela versão: é o que as páginas abertas perguntam a cada poucos segundos.
+ */
 export async function GET(req: Request, { params }: Ctx) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
@@ -34,9 +38,17 @@ export async function GET(req: Request, { params }: Ctx) {
     const { page, member } = await getPage(pageId, session.user.id);
     if (!page || !member) return Response.json({ error: "Não encontrado" }, { status: 404 });
 
-    const rowId = new URL(req.url).searchParams.get("rowId");
+    const query = new URL(req.url).searchParams;
+    const rowId = query.get("rowId");
+    const where = { pageId, rowId, ...(rowId && { row: { deletedAt: null } }) };
+    const since = query.get("since");
+    if (since !== null) {
+        const now = await prisma.comment.aggregate({ where, _count: true, _max: { createdAt: true } });
+        if (since === commentsVersion(now._count, now._max.createdAt)) return new Response(null, { status: 204 });
+    }
+
     const comments = await prisma.comment.findMany({
-        where: { pageId, rowId, ...(rowId && { row: { deletedAt: null } }) },
+        where,
         include: commentInclude,
         orderBy: { createdAt: "asc" },
     });

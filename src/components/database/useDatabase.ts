@@ -1,15 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ChecklistItem, DatabaseData, DbProperty, DbRow, DbView, FilterCriteria, Person, PropertyConfig, PropertyType, SavedFilter, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
+import { useLiveCheck } from "@/components/useLiveCheck";
 import { applyOptionChange } from "@/lib/options";
 import type { ImportTarget } from "@/lib/import-cards";
 import type { OptionChange } from "@/lib/validations/database";
 
 const CHECK_EVERY = 3_000;
-const RETRY_AFTER = 30_000;
-const IDLE_AFTER = 5 * 60_000;
 
 function withValue(row: DbRow, propertyId: string, value: unknown): DbRow {
     return { ...row, values: [...row.values.filter((v) => v.propertyId !== propertyId), { propertyId, value }] };
@@ -57,56 +56,18 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         savedListeners.current.forEach((listener) => listener(true));
     }, []);
 
-    // Quadro ao vivo: pergunta a cada 3 segundos se a versão mudou e só então recebe os cards. Aba
-    // escondida ou parada há 5 minutos não pergunta, para o banco (Neon) poder hibernar.
-    useEffect(() => {
-        let lastActivity = Date.now();
-        let retryAt = 0;
-        let checking = false;
-        let closed = false;
-        const idle = () => document.hidden || Date.now() - lastActivity > IDLE_AFTER;
-
-        async function check() {
-            if (checking || idle() || saving.current > 0 || held.current > 0 || Date.now() < retryAt) return;
-            checking = true;
-            const before = edits.current;
-            const res = await fetch(`/api/databases/${initial.id}?since=${version.current}`).catch(() => null);
-            const fresh: DatabaseData | null = res?.status === 200 ? await res.json().catch(() => null) : null;
-            checking = false;
-            // Sem conexão ou sem acesso: espera mais antes de tentar de novo.
-            if (!fresh && res?.status !== 204) retryAt = Date.now() + RETRY_AFTER;
-            // Uma edição ou um arraste começou enquanto buscava: a resposta já pode estar velha.
-            if (!fresh || closed || edits.current !== before || held.current > 0) return;
-            applyFresh(fresh);
-        }
-        function onActivity() {
-            const wasIdle = idle();
-            lastActivity = Date.now();
-            if (wasIdle) void check();
-        }
-        function onReturn() {
-            if (document.hidden) return;
-            lastActivity = Date.now();
-            retryAt = 0;
-            void check();
-        }
-
-        void check();
-        const timer = setInterval(() => void check(), CHECK_EVERY);
-        const events = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
-        events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }));
-        window.addEventListener("focus", onReturn);
-        window.addEventListener("online", onReturn);
-        document.addEventListener("visibilitychange", onReturn);
-        return () => {
-            closed = true;
-            clearInterval(timer);
-            events.forEach((e) => window.removeEventListener(e, onActivity));
-            window.removeEventListener("focus", onReturn);
-            window.removeEventListener("online", onReturn);
-            document.removeEventListener("visibilitychange", onReturn);
-        };
-    }, [initial.id, applyFresh]);
+    // Quadro ao vivo: pergunta se a versão mudou e só então recebe os cards.
+    useLiveCheck(initial.id, CHECK_EVERY, async (isClosed) => {
+        if (saving.current > 0 || held.current > 0) return true;
+        const before = edits.current;
+        const res = await fetch(`/api/databases/${initial.id}?since=${version.current}`).catch(() => null);
+        if (res?.status === 204) return true;
+        const fresh: DatabaseData | null = res?.ok ? await res.json().catch(() => null) : null;
+        if (!fresh) return false;
+        // Se uma edição ou um arraste começou enquanto buscava, a resposta já pode estar velha.
+        if (!isClosed() && edits.current === before && held.current === 0) applyFresh(fresh);
+        return true;
+    });
 
     async function send<T>(method: string, path: string, body?: unknown): Promise<T | null> {
         saving.current++;

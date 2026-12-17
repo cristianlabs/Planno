@@ -6,7 +6,12 @@ import { clsx } from "clsx";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
+import { useLiveCheck } from "@/components/useLiveCheck";
 import { useLiveList } from "@/components/useLiveList";
+import { commentsVersion } from "@/lib/comments-version";
+
+/** Nos comentários da página. Os de um card acompanham o quadro, que avisa quando buscar de novo. */
+const CHECK_EVERY = 5_000;
 
 interface Member {
     id: string;
@@ -30,12 +35,21 @@ export interface CommentsPanelProps {
     canComment: boolean;
     canModerate: boolean;
     members: Member[];
-    /** Muda quando os comentários podem ter mudado no servidor, para buscar de novo. */
+    /** Num card: muda quando os comentários podem ter mudado no servidor, para buscar de novo. */
     refresh?: number;
 }
 
 export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canModerate, members, refresh }: CommentsPanelProps) {
-    const { items: comments, failed, add, remove } = useLiveList<Comment>(`/api/pages/${pageId}/comments${rowId ? `?rowId=${rowId}` : ""}`, refresh);
+    const url = `/api/pages/${pageId}/comments`;
+    const [changes, setChanges] = useState(0);
+    const { items: comments, failed, add, remove } = useLiveList<Comment>(rowId ? `${url}?rowId=${rowId}` : url, (refresh ?? 0) + changes);
+
+    useLiveCheck(url, CHECK_EVERY, async (isClosed) => {
+        if (rowId || !comments) return true;
+        const res = await fetch(`${url}?since=${commentsVersion(comments.length, comments.at(-1)?.createdAt)}`).catch(() => null);
+        if (res?.status === 200 && !isClosed()) setChanges((n) => n + 1);
+        return res?.ok ?? false;
+    });
     const [error, setError] = useState("");
 
     /** Devolve se o comentário foi salvo, para o texto não se perder em caso de falha. */
