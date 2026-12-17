@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { boardChanged } from "@/lib/board";
 import { clip, recordActivity } from "@/lib/card-history";
 import { FILE_TOO_LARGE, MAX_FILE_SIZE } from "@/lib/attachments";
 import { prisma } from "@/lib/prisma";
@@ -52,7 +53,10 @@ export async function POST(req: Request, { params }: Ctx) {
     if (file.size > MAX_FILE_SIZE) return Response.json({ error: FILE_TOO_LARGE }, { status: 413 });
 
     const rowId = form?.get("rowId")?.toString() || null;
-    if (rowId && !(await prisma.databaseRow.findFirst({ where: { id: rowId, deletedAt: null, database: { pageId } }, select: { id: true } })))
+    const row = rowId
+        ? await prisma.databaseRow.findFirst({ where: { id: rowId, deletedAt: null, database: { pageId } }, select: { databaseId: true } })
+        : null;
+    if (rowId && !row)
         return Response.json({ error: "Card não encontrado" }, { status: 404 });
 
     const data = new Uint8Array(await file.arrayBuffer());
@@ -68,7 +72,10 @@ export async function POST(req: Request, { params }: Ctx) {
             },
             select,
         });
-        if (rowId) await recordActivity(tx, rowId, session.user.id, "ATTACHMENT_ADDED", { name: clip(created.name) });
+        if (rowId && row) {
+            await recordActivity(tx, rowId, session.user.id, "ATTACHMENT_ADDED", { name: clip(created.name) });
+            await boardChanged(tx, row.databaseId);
+        }
         return created;
     });
     return Response.json(attachment, { status: 201 });

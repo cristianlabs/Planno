@@ -26,7 +26,12 @@ export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClos
     const [changes, setChanges] = useState(0);
     const changed = () => setChanges((n) => n + 1);
     const { onSaved } = db;
-    useEffect(() => onSaved(() => setChanges((n) => n + 1)), [onSaved]);
+    // Só as que vieram do servidor: comentários e anexos não mudam com as edições feitas nesta janela.
+    const [updates, setUpdates] = useState(0);
+    useEffect(() => onSaved((fromServer) => {
+        setChanges((n) => n + 1);
+        if (fromServer) setUpdates((n) => n + 1);
+    }), [onSaved]);
     useEffect(() => {
         function onKeyDown(e: KeyboardEvent) {
             // Se um campo ou menu já tratou o Esc, a janela continua aberta.
@@ -115,9 +120,9 @@ export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClos
                 )}
 
                 <CardChecklist db={db} row={row} canEdit={canEdit} />
-                <CardAttachments pageId={comments.pageId} rowId={row.id} canEdit={canEdit} onChange={changed} />
+                <CardAttachments pageId={comments.pageId} rowId={row.id} canEdit={canEdit} refresh={updates} onChange={changed} />
                 <CardHistory dbId={db.id} rowId={row.id} version={changes} />
-                <CommentsPanel {...comments} rowId={row.id} />
+                <CommentsPanel {...comments} rowId={row.id} refresh={updates} />
             </div>
         </div>,
         document.body

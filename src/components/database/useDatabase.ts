@@ -30,10 +30,13 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const held = useRef(0);
     const saving = useRef(0);
     const edits = useRef(0);
-    const savedListeners = useRef(new Set<() => void>());
+    const savedListeners = useRef(new Set<(fromServer: boolean) => void>());
 
-    /** Avisa `listener` toda vez que uma mudança chega ao servidor, ou vem dele. Devolve como parar de avisar. */
-    const onSaved = useCallback((listener: () => void) => {
+    /**
+     * Avisa `listener` toda vez que uma mudança chega ao servidor ou, com `fromServer`, vem dele.
+     * Devolve como parar de avisar.
+     */
+    const onSaved = useCallback((listener: (fromServer: boolean) => void) => {
         savedListeners.current.add(listener);
         return () => { savedListeners.current.delete(listener); };
     }, []);
@@ -51,7 +54,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         setRows(fresh.rows);
         setViews(fresh.views);
         setSavedFilters(fresh.savedFilters);
-        savedListeners.current.forEach((listener) => listener());
+        savedListeners.current.forEach((listener) => listener(true));
     }, []);
 
     // Quadro ao vivo: pergunta a cada 3 segundos se a versão mudou e só então recebe os cards. Aba
@@ -118,7 +121,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             return null;
         }
         const data = await res.json();
-        savedListeners.current.forEach((listener) => listener());
+        savedListeners.current.forEach((listener) => listener(false));
         return data;
     }
 

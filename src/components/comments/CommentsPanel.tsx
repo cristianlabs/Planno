@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
+import { useLiveList } from "@/components/useLiveList";
 
 interface Member {
     id: string;
@@ -29,20 +30,13 @@ export interface CommentsPanelProps {
     canComment: boolean;
     canModerate: boolean;
     members: Member[];
+    /** Muda quando os comentários podem ter mudado no servidor, para buscar de novo. */
+    refresh?: number;
 }
 
-export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canModerate, members }: CommentsPanelProps) {
-    const [comments, setComments] = useState<Comment[] | null>(null);
+export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canModerate, members, refresh }: CommentsPanelProps) {
+    const { items: comments, failed, add, remove } = useLiveList<Comment>(`/api/pages/${pageId}/comments${rowId ? `?rowId=${rowId}` : ""}`, refresh);
     const [error, setError] = useState("");
-
-    useEffect(() => {
-        let active = true;
-        fetch(`/api/pages/${pageId}/comments${rowId ? `?rowId=${rowId}` : ""}`)
-            .then((res) => (res.ok ? res.json() : Promise.reject()))
-            .then((data) => { if (active) setComments(data); })
-            .catch(() => { if (active) setError("Não foi possível carregar os comentários."); });
-        return () => { active = false; };
-    }, [pageId, rowId]);
 
     /** Devolve se o comentário foi salvo, para o texto não se perder em caso de falha. */
     async function addComment(body: string, mentionIds: string[]) {
@@ -57,7 +51,7 @@ export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canMod
             setError(data?.error ?? "Não foi possível enviar o comentário.");
             return false;
         }
-        setComments((prev) => [...(prev ?? []), data]);
+        add(data);
         return true;
     }
 
@@ -65,7 +59,7 @@ export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canMod
         if (!confirm("Excluir este comentário?")) return;
         setError("");
         const res = await fetch(`/api/comments/${id}`, { method: "DELETE" }).catch(() => null);
-        if (res?.ok) setComments((prev) => (prev ?? []).filter((c) => c.id !== id));
+        if (res?.ok) remove(id);
         else setError("Não foi possível excluir o comentário.");
     }
 
@@ -105,6 +99,7 @@ export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canMod
             </ul>
 
             {comments?.length === 0 && <p className="text-sm text-neutral-400">Nenhum comentário ainda.</p>}
+            {failed && <p role="alert" className="mt-3 text-sm text-red-500">Não foi possível carregar os comentários.</p>}
             {error && <p role="alert" className="mt-3 text-sm text-red-500">{error}</p>}
 
             {canComment && <CommentForm members={members.filter((m) => m.id !== currentUserId)} onSubmit={addComment} />}

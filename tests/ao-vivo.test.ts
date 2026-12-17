@@ -10,6 +10,10 @@ import * as checklistItem from "@/app/api/databases/[dbId]/rows/[rowId]/checklis
 import * as properties from "@/app/api/databases/[dbId]/properties/route";
 import * as property from "@/app/api/databases/[dbId]/properties/[propId]/route";
 import * as views from "@/app/api/databases/[dbId]/views/route";
+import * as comments from "@/app/api/pages/[pageId]/comments/route";
+import * as comment from "@/app/api/comments/[commentId]/route";
+import * as attachments from "@/app/api/pages/[pageId]/attachments/route";
+import * as attachment from "@/app/api/attachments/[attachmentId]/route";
 import { prisma } from "@/lib/prisma";
 import { addMember, call, loginAs, makeBoard, makeUser } from "./helpers";
 
@@ -69,6 +73,8 @@ describe("perguntar se o quadro mudou", () => {
     });
 });
 
+const sendComment = (row: string | null) => call(comments.POST, { params: { pageId: board.page.id }, body: { body: "Oi", rowId: row } });
+
 describe("toda mudança no quadro sobe a versão", () => {
     const item = () => prisma.checklistItem.create({ data: { rowId, text: "Item" } });
 
@@ -104,6 +110,23 @@ describe("toda mudança no quadro sobe a versão", () => {
                 body: { option: { action: "add", option: { id: "nova", name: "Nova", color: "red" } } },
             }),
         "excluir um campo": () => call(property.DELETE, { method: "DELETE", params: { dbId, propId: board.status.id } }),
+        "comentar no card": () => sendComment(rowId),
+        "excluir um comentário do card": async () => {
+            const { id } = await prisma.comment.create({ data: { body: "Oi", pageId: board.page.id, rowId, authorId: ana.user.id } });
+            return call(comment.DELETE, { method: "DELETE", params: { commentId: id } });
+        },
+        "anexar um arquivo": () => {
+            const body = new FormData();
+            body.set("file", new File(["texto"], "nota.txt"));
+            body.set("rowId", rowId);
+            return attachments.POST(new Request("http://localhost/api", { method: "POST", body }), { params: Promise.resolve({ pageId: board.page.id }) });
+        },
+        "excluir um anexo": async () => {
+            const { id } = await prisma.attachment.create({
+                data: { name: "nota.txt", mimeType: "text/plain", size: 1, data: new Uint8Array([1]), workspaceId: ana.workspace.id, rowId },
+            });
+            return call(attachment.DELETE, { method: "DELETE", params: { attachmentId: id } });
+        },
         "adicionar uma visão": () => call(views.POST, { params: { dbId }, body: { type: "CALENDAR" } }),
     };
 
@@ -116,11 +139,17 @@ describe("toda mudança no quadro sobe a versão", () => {
     });
 });
 
+it("um comentário da página, fora dos cards, não faz o quadro ser buscado de novo", async () => {
+    expect((await sendComment(null)).status).toBe(201);
+    expect(await version()).toBe(0);
+});
+
 it("um pedido recusado não sobe a versão", async () => {
     const gil = await makeUser("Gil");
     await addMember(ana.workspace.id, gil.user, "GUEST");
     loginAs(gil.user);
     expect((await setTitle("Não pode")).status).toBe(403);
+    expect((await sendComment(rowId)).status).toBe(403);
     expect((await call(row.DELETE, { method: "DELETE", params: { dbId, rowId } })).status).toBe(403);
     expect(await version()).toBe(0);
 });

@@ -1,32 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { FileText, Paperclip, Trash2 } from "lucide-react";
 import { attachmentUrl, isImage, uploadFile, type AttachmentInfo } from "@/lib/attachments";
 import { Button } from "@/components/ui/Button";
+import { useLiveList } from "@/components/useLiveList";
 
 interface CardAttachmentsProps {
     pageId: string;
     rowId: string;
     canEdit: boolean;
+    /** Muda quando os anexos podem ter mudado no servidor, para buscar de novo. */
+    refresh: number;
     /** Chamado depois de anexar ou remover um arquivo. */
     onChange?: () => void;
 }
 
-export function CardAttachments({ pageId, rowId, canEdit, onChange }: CardAttachmentsProps) {
-    const [files, setFiles] = useState<AttachmentInfo[]>([]);
+export function CardAttachments({ pageId, rowId, canEdit, refresh, onChange }: CardAttachmentsProps) {
+    const { items, failed, add: addFile, remove: removeFile } = useLiveList<AttachmentInfo>(`/api/pages/${pageId}/attachments?rowId=${rowId}`, refresh);
+    const files = items ?? [];
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
     const inputRef = useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        let active = true;
-        fetch(`/api/pages/${pageId}/attachments?rowId=${rowId}`)
-            .then((res) => (res.ok ? res.json() : Promise.reject()))
-            .then((data) => { if (active) setFiles(data); })
-            .catch(() => { if (active) setError("Não foi possível carregar os anexos."); });
-        return () => { active = false; };
-    }, [pageId, rowId]);
 
     async function add(selected: File[]) {
         setError("");
@@ -34,8 +29,7 @@ export function CardAttachments({ pageId, rowId, canEdit, onChange }: CardAttach
         const errors: string[] = [];
         for (const file of selected) {
             try {
-                const saved = await uploadFile(pageId, file, rowId);
-                setFiles((prev) => [...prev, saved]);
+                addFile(await uploadFile(pageId, file, rowId));
             } catch (e) {
                 errors.push((e as Error).message);
             }
@@ -50,13 +44,13 @@ export function CardAttachments({ pageId, rowId, canEdit, onChange }: CardAttach
         setError("");
         const res = await fetch(attachmentUrl(file.id), { method: "DELETE" }).catch(() => null);
         if (res?.ok) {
-            setFiles((prev) => prev.filter((f) => f.id !== file.id));
+            removeFile(file.id);
             onChange?.();
         }
         else setError("Não foi possível excluir o anexo.");
     }
 
-    if (!canEdit && files.length === 0 && !error) return null;
+    if (!canEdit && files.length === 0 && !error && !failed) return null;
 
     return (
         <section aria-label="Anexos" className="mt-6">
@@ -89,6 +83,7 @@ export function CardAttachments({ pageId, rowId, canEdit, onChange }: CardAttach
                     </li>
                 ))}
             </ul>
+            {failed && <p role="alert" className="mt-2 text-sm text-red-500">Não foi possível carregar os anexos.</p>}
             {error && <p role="alert" className="mt-2 text-sm text-red-500">{error}</p>}
             {canEdit && (
                 <>

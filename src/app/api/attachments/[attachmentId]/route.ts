@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { boardChanged } from "@/lib/board";
 import { clip, recordActivity } from "@/lib/card-history";
 import { isImage } from "@/lib/attachments";
 import { prisma } from "@/lib/prisma";
@@ -35,7 +36,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     const { attachmentId } = await params;
     const file = await prisma.attachment.findFirst({
         where: { id: attachmentId, row: { deletedAt: null } },
-        select: { name: true, rowId: true, workspace: { select: { members: { where: { userId: session.user.id } } } } },
+        select: { name: true, rowId: true, row: { select: { databaseId: true } }, workspace: { select: { members: { where: { userId: session.user.id } } } } },
     });
     const member = file?.workspace.members[0];
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
@@ -43,7 +44,9 @@ export async function DELETE(_req: Request, { params }: Ctx) {
 
     await prisma.$transaction(async (tx) => {
         const { count } = await tx.attachment.deleteMany({ where: { id: attachmentId } });
-        if (count > 0 && file.rowId) await recordActivity(tx, file.rowId, session.user.id, "ATTACHMENT_REMOVED", { name: clip(file.name) });
+        if (count === 0 || !file.rowId || !file.row) return;
+        await recordActivity(tx, file.rowId, session.user.id, "ATTACHMENT_REMOVED", { name: clip(file.name) });
+        await boardChanged(tx, file.row.databaseId);
     });
     return Response.json({ ok: true });
 }

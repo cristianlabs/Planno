@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
@@ -56,7 +57,10 @@ export async function POST(req: Request, { params }: Ctx) {
     if (!parsed.success) return Response.json({ error: parsed.error.issues[0].message }, { status: 422 });
     const { body, rowId } = parsed.data;
 
-    if (rowId && !(await prisma.databaseRow.findFirst({ where: { id: rowId, deletedAt: null, database: { pageId } }, select: { id: true } })))
+    const row = rowId
+        ? await prisma.databaseRow.findFirst({ where: { id: rowId, deletedAt: null, database: { pageId } }, select: { databaseId: true } })
+        : null;
+    if (rowId && !row)
         return Response.json({ error: "Card não encontrado" }, { status: 404 });
 
     // Só dá para mencionar quem participa do workspace.
@@ -83,6 +87,7 @@ export async function POST(req: Request, { params }: Ctx) {
                     },
                 })),
         });
+        if (row) await boardChanged(tx, row.databaseId);
         return created;
     });
 
