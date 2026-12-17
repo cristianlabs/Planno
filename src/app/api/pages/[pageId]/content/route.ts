@@ -14,18 +14,43 @@ async function getMember(pageId: string, userId: string){
     return {page, member:page?.workspace.members[0] ?? null};
 }
 
-export async function GET(_req: Request, {params}: Ctx){
+/** Um salvamento há menos tempo que isto quer dizer que a pessoa ainda deve estar escrevendo. */
+const EDITING_MS = 15_000;
+
+/**
+ * Texto da página. Com `?since=` (a versão que a tela tem) e `?editorId=`, responde 204, sem conteúdo,
+ * se nada mudou ou se a última mudança foi da própria tela: é o que as páginas abertas perguntam a
+ * cada poucos segundos. `editing` é o nome de quem está escrevendo agora.
+ */
+export async function GET(req: Request, {params}: Ctx){
     const session = await auth();
     if (!session?.user?.id) return  Response.json({error: "Não autorizado"}, {status: 401});
     const {pageId} = await params;
     const {page, member} = await getMember(pageId, session.user.id);
     if(!page || !member) return Response.json({error:"Não encontrado"}, {status: 404});
-    const block = await prisma.block.findFirst({
-        where:{pageId, type:"TEXT"},
-        orderBy:{order: "asc"},
-    });
+    const text = {where:{pageId, type:"TEXT"}, orderBy:{order:"asc"}} as const;
+    const query = new URL(req.url).searchParams;
+    const since = query.get("since");
+    if(since !== null){
+        const now = await prisma.block.findFirst({...text, select:{updatedAt: true, editorId: true}});
+        const same = since === (now?.updatedAt.toISOString() ?? "");
+        const own = !!now?.editorId && now.editorId === query.get("editorId");
+        if(same || own) return new Response(null, {status: 204});
+    }
 
-    return Response.json({content: block?.content ?? null});
+    const block = await prisma.block.findFirst(text);
+    const recent = !!block && Date.now() - block.updatedAt.getTime() < EDITING_MS;
+    const last = recent
+        ? await prisma.pageVersion.findFirst({
+            where:{pageId}, orderBy:[{createdAt:"desc"}, {id:"desc"}], select:{author:{select:{name: true}}},
+        })
+        : null;
+
+    return Response.json({
+        content: block?.content ?? null,
+        version: block?.updatedAt.toISOString() ?? null,
+        editing: last?.author?.name ?? null,
+    });
 }
 
 export async function PUT(req: Request, {params}: Ctx){

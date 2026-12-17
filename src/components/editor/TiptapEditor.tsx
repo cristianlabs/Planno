@@ -16,12 +16,18 @@ import { clsx } from "clsx";
 import tippy, { type Instance } from "tippy.js";
 import { createRoot } from "react-dom/client";
 import { attachmentUrl, isImage, uploadFile, type AttachmentInfo } from "@/lib/attachments";
+import { replaceChanged } from "@/lib/live-text";
 import { Button } from "@/components/ui/Button";
+import { useLiveCheck } from "@/components/useLiveCheck";
 import { usePagesStore } from "@/stores/pages";
 import { Callout } from "./extensions/Callout";
 import { Toggle, ToggleSummary } from "./extensions/Toggle";
 import { BubbleMenuBar } from "./BubbleMenuBar";
 import { SlashMenu, buildSlashItems, type SlashMenuRef, type SlashItem } from "./SlashMenu";
+
+const CHECK_EVERY = 3_000;
+/** Sem mudança nova neste tempo, o aviso de que alguém está escrevendo sai da tela. */
+const EDITING_NOTICE = 10_000;
 
 type SlashCommandData = { command: (p: { editor: Editor; range: Range }) => void };
 
@@ -165,16 +171,22 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
   const pending = useRef<object | null>(null);
   const saving = useRef(false);
   const leaving = useRef(false);
+  /** Versão do texto que está na tela, sem contar o que foi digitado aqui. */
+  const version = useRef(contentVersion);
+  /** Conta o que foi digitado aqui, para descartar uma resposta que chegou no meio da digitação. */
+  const edits = useRef(0);
+  const [editing, setEditing] = useState<string | null>(null);
+  const editingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const putContent = useCallback(
     (content: object, { copyOnConflict = false, keepalive = false } = {}) =>
       fetch(`/api/pages/${pageId}/content`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, version: contentVersion, editorId, copyOnConflict }),
+        body: JSON.stringify({ content, version: version.current, editorId, copyOnConflict }),
         keepalive,
       }),
-    [pageId, contentVersion, editorId]
+    [pageId, editorId]
   );
 
   /** Salva e, se a página mudou em outro lugar, guarda o texto em uma cópia. */
@@ -295,12 +307,43 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
     content: initialContent ?? { type: "doc", content: [{ type: "paragraph" }] },
     onUpdate({ editor }) {
       if (!canEdit) return;
+      edits.current++;
       setSaveStatus("unsaved");
       if (saveTimer.current) clearTimeout(saveTimer.current);
       pending.current = editor.getJSON();
       saveTimer.current = setTimeout(save, 800);
     },
   });
+
+  // Texto ao vivo: pergunta se alguém mudou a página e troca só o trecho diferente. Com algo digitado
+  // aqui que ainda não foi salvo, espera: quem decide o que fazer com os dois textos é o salvamento.
+  useLiveCheck(pageId, CHECK_EVERY, async (isClosed) => {
+    const busy = () => !editor || editor.isDestroyed || editor.view.composing || saving.current || pending.current !== null;
+    if (busy()) return true;
+    const before = edits.current;
+    const query = new URLSearchParams({ since: version.current ?? "", editorId });
+    const res = await fetch(`/api/pages/${pageId}/content?${query}`).catch(() => null);
+    if (res?.status === 204) return true;
+    const fresh = res?.ok ? await res.json().catch(() => null) : null;
+    if (!fresh) return false;
+    if (isClosed() || busy() || !editor || edits.current !== before) return true;
+    try {
+      const next = editor.schema.nodeFromJSON(fresh.content ?? { type: "doc", content: [{ type: "paragraph" }] });
+      const tr = replaceChanged(editor.state.tr, next);
+      // Não é uma edição desta pessoa: não salva de novo, nem entra no desfazer dela.
+      editor.view.dispatch(tr.setMeta("preventUpdate", true).setMeta("addToHistory", false));
+    } catch (e) {
+      // Um bloco que esta tela não conhece, de uma versão mais nova do app: continua com o texto antigo.
+      console.error("Não foi possível atualizar o texto:", e);
+      return false;
+    }
+    version.current = fresh.version;
+    setEditing(fresh.editing);
+    if (editingTimer.current) clearTimeout(editingTimer.current);
+    editingTimer.current = setTimeout(() => setEditing(null), EDITING_NOTICE);
+    return true;
+  });
+  useEffect(() => () => { if (editingTimer.current) clearTimeout(editingTimer.current); }, []);
 
   const conflict = saveStatus === "conflict";
   useEffect(() => {
@@ -354,6 +397,12 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
         >
           {SAVE_LABELS[saveStatus]}
         </button>
+      )}
+
+      {editing && !conflict && (
+        <p role="status" className="fixed bottom-4 left-1/2 z-40 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs shadow-lg text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">
+          {editing} está escrevendo nesta página.{canEdit && " Espere terminar para escrever também."}
+        </p>
       )}
 
       {uploading && <p role="status" className="mb-2 text-xs text-neutral-400">Enviando arquivo…</p>}
