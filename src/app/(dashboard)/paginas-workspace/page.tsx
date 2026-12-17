@@ -43,8 +43,16 @@ export default async function PaginasWorkspacePage() {
     include: { favorites, _count: { select: { children: true } } },
   });
 
+  // Convidado não cria quadros, então não vê os modelos.
+  const templates = await prisma.boardTemplate.findMany({
+    where: { workspaceId, workspace: { members: { some: { userId: session.user.id, role: { not: "GUEST" } } } } },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, icon: true, cardCount: true },
+  });
+
   return (
     <PaginasAreaClient
+      templates={templates}
       currentWorkspaceId={workspaceId}
       workspacePages={workspacePages.map((p) => ({
         id: p.id, title: p.title, icon: p.icon, favorite: p.favorites.length > 0,

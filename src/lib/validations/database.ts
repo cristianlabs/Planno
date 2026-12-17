@@ -76,3 +76,10 @@ export const importSchema = z.object({
         .min(1, "A planilha não tem linhas")
         .max(MAX_IMPORT_ROWS, `A planilha pode ter até ${MAX_IMPORT_ROWS} linhas`),
 }).refine((b) => b.rows.every((row) => row.length === b.columns.length), "Dados inválidos");
+
+export const createTemplateSchema = z.object({
+    name: z.string().trim().min(1, "Nome obrigatório").max(100, "Nome muito longo"),
+    withCards: z.boolean().default(false),
+    /** Troca o modelo que já tem este nome, em vez de recusar. */
+    replace: z.boolean().default(false),
+});

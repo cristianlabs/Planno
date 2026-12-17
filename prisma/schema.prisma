@@ -108,8 +108,26 @@ model Workspace {
     calendarEvents CalendarEvent[]
     attachments    Attachment[]
     invites        Invite[]
+    boardTemplates BoardTemplate[]
 
     @@map("workspaces")
+}
+
+/// Modelo para criar quadros novos. É uma fotografia do quadro de origem: mudar ou excluir um não afeta o outro.
+model BoardTemplate {
+    id          String    @id @default(cuid())
+    workspaceId String    @map("workspace_id")
+    workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+    name        String
+    icon        String?
+    /// Campos, visões, filtros salvos e, se a pessoa quis, os cards. Formato em src/lib/board-templates.ts.
+    content     Json
+    /// Quantos cards o modelo traz, para a lista mostrar sem ler o conteúdo.
+    cardCount   Int       @default(0) @map("card_count")
+    createdAt   DateTime  @default(now()) @map("created_at")
+
+    @@unique([workspaceId, name])
+    @@map("board_templates")
 }
 
 /// Arquivo enviado. Os do texto pertencem ao workspace, para continuarem valendo em cópias da página.

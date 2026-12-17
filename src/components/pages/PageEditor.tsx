@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy, Printer, History } from "lucide-react";
+import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy, Printer, History, LayoutTemplate } from "lucide-react";
 import { fileName } from "@/lib/export";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,7 @@ import { DatabasePage } from "@/components/database/DatabasePage";
 import { CommentsPanel } from "@/components/comments/CommentsPanel";
 import { CalendarView } from "@/components/calendar/CalendarView";
 import { SharePanel } from "./SharePanel";
+import { TemplateDialog } from "./TemplateDialog";
 import { VersionHistory } from "./VersionHistory";
 import type { DatabaseData } from "@/types/database";
 
@@ -229,6 +230,9 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
         setShowVersions(true);
     }
 
+    const [showTemplate, setShowTemplate] = useState(false);
+    const closeTemplate = useCallback(() => setShowTemplate(false), []);
+
     const [duplicating, setDuplicating] = useState(false);
 
     /** Duplica a página (com as subpáginas) e abre a cópia. */
@@ -376,6 +380,15 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
                                     Duplicar página
                                 </button>
                             )}
+                            {canEdit && page.isDatabase && (
+                                <button
+                                    onClick={() => { setShowMoreMenu(false); setShowTemplate(true); }}
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                >
+                                    <LayoutTemplate className="h-4 w-4 text-neutral-500" />
+                                    Salvar como modelo
+                                </button>
+                            )}
                             {canEdit && !page.isDatabase && (
                                 <button
                                     onClick={openVersions}
@@ -415,6 +428,8 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
             </div>
 
             {showVersions && <VersionHistory pageId={page.id} onClose={() => setShowVersions(false)} />}
+
+            {showTemplate && <TemplateDialog pageId={page.id} title={page.title} onClose={closeTemplate} />}
 
             {/* Content: editor ou banco de dados */}
             {page.isDatabase && db ? (
