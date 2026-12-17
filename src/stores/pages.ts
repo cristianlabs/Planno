@@ -27,7 +27,8 @@ export const usePagesStore = create<PagesStore>((set) => ({
     loading: false,
     setPages: (pages) => set({ pages }),
     setLoading: (loading) => set({ loading }),
-    addPage: (page) => set((s) => ({ pages: [page, ...s.pages] })),
+    // A página pode já ter chegado pela atualização ao vivo da barra lateral.
+    addPage: (page) => set((s) => ({ pages: [page, ...s.pages.filter((p) => p.id !== page.id)] })),
     updatePage: (id, data) =>
         set((s) => ({ pages: s.pages.map((p) => (p.id === id ? { ...p, ...data } : p)) })),
     removePage: (id) => set((s) => ({ pages: s.pages.filter((p) => p.id !== id) })),

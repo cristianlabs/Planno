@@ -26,7 +26,12 @@ import { Popover } from "@/components/ui/Popover";
 import { SidebarPageTree } from "./SidebarPageTree";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { usePagesStore } from "@/stores/pages";
+import { useLiveCheck } from "@/components/useLiveCheck";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+
+const CHECK_EVERY = 10_000;
+/** Depois de uma mudança feita nesta tela, dá tempo de ela chegar ao servidor antes de buscar a lista. */
+const SETTLE = 2_000;
 
 const NAV_ITEMS = [
     { label: "Início", href: "/inicio", icon: Home },
@@ -70,15 +75,43 @@ export function Sidebar() {
             });
     }, [setWorkspaces]);
 
+    /** Versão da lista recebida por último. null: a primeira busca do workspace ainda não terminou. */
+    const listVersion = useRef<string | null>(null);
+
     const loadPages = useCallback(async (workspaceId: string) => {
+        listVersion.current = null;
         setLoading(true);
-        const res = await fetch(`/api/pages?workspaceId=${workspaceId}`);
-        const data = await res.json();
+        const res = await fetch(`/api/pages?workspaceId=${workspaceId}`).catch(() => null);
+        const data = res?.ok ? await res.json().catch(() => null) : null;
         // Se o workspace mudou durante a busca, esta resposta já não serve.
         if (useWorkspaceStore.getState().currentWorkspace()?.id !== workspaceId) return;
-        if (Array.isArray(data)) setPages(data);
+        if (data) setPages(data);
+        // Se falhou, a atualização ao vivo, logo abaixo, tenta de novo.
+        listVersion.current = (data && res?.headers.get("X-List-Version")) ?? "";
         setLoading(false);
     }, [setPages, setLoading]);
+
+    const lastChange = useRef(0);
+    useEffect(() => usePagesStore.subscribe((now, before) => {
+        if (now.pages !== before.pages) lastChange.current = Date.now();
+    }), []);
+
+    // Barra lateral ao vivo: páginas criadas, renomeadas, movidas para a lixeira ou arquivadas por
+    // outras pessoas. Favoritos e Lixeira leem a mesma lista e acompanham.
+    useLiveCheck(workspace?.id ?? "", CHECK_EVERY, async (isClosed) => {
+        if (!workspace || listVersion.current === null || Date.now() - lastChange.current < SETTLE) return true;
+        const before = usePagesStore.getState().pages;
+        const query = new URLSearchParams({ workspaceId: workspace.id, since: listVersion.current });
+        const res = await fetch(`/api/pages?${query}`).catch(() => null);
+        if (res?.status === 204) return true;
+        const data = res?.ok ? await res.json().catch(() => null) : null;
+        if (!data) return false;
+        // Algo mudou nesta tela enquanto buscava: a resposta pode estar velha, e a próxima resolve.
+        if (isClosed() || usePagesStore.getState().pages !== before) return true;
+        setPages(data);
+        listVersion.current = res?.headers.get("X-List-Version") ?? "";
+        return true;
+    });
 
     useEffect(() => {
         if (workspace?.id) loadPages(workspace.id);
