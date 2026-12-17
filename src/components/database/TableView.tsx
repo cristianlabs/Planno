@@ -91,74 +91,77 @@ export function TableView({ db, rows, canEdit }: TableViewProps) {
     }
 
     return (
-        <div className="w-full overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-                <thead>
-                    <tr className="border-b border-neutral-200 dark:border-neutral-800">
-                        {/* Title column */}
-                        <th className="w-64 border-r border-neutral-200 px-3 py-2 text-left font-medium dark:border-neutral-800">
-                            {titleProp && (
-                                <PropertyHeader
-                                    property={titleProp}
-                                    dbId={db.id}
-                                    canEdit={canEdit}
-                                    onRename={db.renameProperty}
-                                    onChangeType={db.changePropertyType}
-                                    onDelete={db.removeProperty}
-                                />
+        <div className="w-full">
+            <div className="w-full overflow-x-auto">
+                <table className="w-full border-collapse text-sm">
+                    <thead>
+                        <tr className="border-b border-neutral-200 dark:border-neutral-800">
+                            {/* Title column */}
+                            <th className="w-64 border-r border-neutral-200 px-3 py-2 text-left font-medium dark:border-neutral-800">
+                                {titleProp && (
+                                    <PropertyHeader
+                                        property={titleProp}
+                                        dbId={db.id}
+                                        canEdit={canEdit}
+                                        onRename={db.renameProperty}
+                                        onChangeType={db.changePropertyType}
+                                        onDelete={db.removeProperty}
+                                    />
+                                )}
+                            </th>
+
+                            {/* Other property columns */}
+                            {otherProps.map((prop) => (
+                                <th
+                                    key={prop.id}
+                                    className="min-w-[140px] border-r border-neutral-200 px-3 py-2 text-left font-medium dark:border-neutral-800"
+                                >
+                                    <PropertyHeader
+                                        property={prop}
+                                        dbId={db.id}
+                                        canEdit={canEdit}
+                                        onRename={db.renameProperty}
+                                        onChangeType={db.changePropertyType}
+                                        onDelete={db.removeProperty}
+                                    />
+                                </th>
+                            ))}
+
+                            {/* Add property */}
+                            {canEdit && (
+                                <th className="px-2 py-2">
+                                    <button
+                                        onClick={() => db.addProperty()}
+                                        className="flex items-center gap-1 rounded px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                    >
+                                        <Plus className="h-3.5 w-3.5" />
+                                        Propriedade
+                                    </button>
+                                </th>
                             )}
-                        </th>
-
-                        {/* Other property columns */}
-                        {otherProps.map((prop) => (
-                            <th
-                                key={prop.id}
-                                className="min-w-[140px] border-r border-neutral-200 px-3 py-2 text-left font-medium dark:border-neutral-800"
-                            >
-                                <PropertyHeader
-                                    property={prop}
-                                    dbId={db.id}
-                                    canEdit={canEdit}
-                                    onRename={db.renameProperty}
-                                    onChangeType={db.changePropertyType}
-                                    onDelete={db.removeProperty}
-                                />
-                            </th>
-                        ))}
-
-                        {/* Add property */}
-                        {canEdit && (
-                            <th className="px-2 py-2">
-                                <button
-                                    onClick={() => db.addProperty()}
-                                    className="flex items-center gap-1 rounded px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                                >
-                                    <Plus className="h-3.5 w-3.5" />
-                                    Propriedade
-                                </button>
-                            </th>
-                        )}
-                    </tr>
-                </thead>
-
-                <tbody>
-                    {top.map(renderRow)}
-                    {hidden > 0 && (
-                        <tr className="border-b border-neutral-100 dark:border-neutral-800/50">
-                            <td colSpan={properties.length + (canEdit ? 1 : 0)}>
-                                <button
-                                    onClick={() => setLimit((prev) => prev + CARDS_PER_PAGE)}
-                                    aria-label={`Ver mais linhas, ${hidden} ocultas`}
-                                    className="w-full px-4 py-2 text-left text-sm font-medium text-blue-600 hover:bg-neutral-50 dark:text-blue-400 dark:hover:bg-neutral-800/30"
-                                >
-                                    Ver mais ({hidden})
-                                </button>
-                            </td>
                         </tr>
-                    )}
-                    {bottom.map(renderRow)}
-                </tbody>
-            </table>
+                    </thead>
+
+                    <tbody>
+                        {top.map(renderRow)}
+                        {hidden > 0 && (
+                            <tr className="border-b border-neutral-100 dark:border-neutral-800/50">
+                                <td colSpan={properties.length + (canEdit ? 1 : 0)}>
+                                    <button
+                                        onClick={() => setLimit((prev) => prev + CARDS_PER_PAGE)}
+                                        aria-label={`Ver mais linhas, ${hidden} ocultas`}
+                                        className="w-full px-4 py-2 text-left text-sm font-medium text-blue-600 hover:bg-neutral-50 dark:text-blue-400 dark:hover:bg-neutral-800/30"
+                                    >
+                                        {/* Acompanha a rolagem para o lado, para não sumir em tela estreita. */}
+                                        <span className="sticky left-4">Ver mais ({hidden})</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        )}
+                        {bottom.map(renderRow)}
+                    </tbody>
+                </table>
+            </div>
 
             {/* Add row */}
             {canEdit && (
