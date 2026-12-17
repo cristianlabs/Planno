@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChecklistItem, DatabaseData, DbProperty, DbRow, DbView, FilterCriteria, Person, PropertyConfig, PropertyType, SavedFilter, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
 import { applyOptionChange } from "@/lib/options";
+import type { ImportTarget } from "@/lib/import-cards";
 import type { OptionChange } from "@/lib/validations/database";
 
 const CHECK_EVERY = 3_000;
@@ -43,6 +44,16 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         return () => { held.current--; };
     }, []);
 
+    /** Troca o que está na tela pelo que veio do servidor. */
+    const applyFresh = useCallback((fresh: DatabaseData) => {
+        version.current = fresh.version;
+        setProperties(fresh.properties);
+        setRows(fresh.rows);
+        setViews(fresh.views);
+        setSavedFilters(fresh.savedFilters);
+        savedListeners.current.forEach((listener) => listener());
+    }, []);
+
     // Quadro ao vivo: pergunta a cada 3 segundos se a versão mudou e só então recebe os cards. Aba
     // escondida ou parada há 5 minutos não pergunta, para o banco (Neon) poder hibernar.
     useEffect(() => {
@@ -63,12 +74,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             if (!fresh && res?.status !== 204) retryAt = Date.now() + RETRY_AFTER;
             // Uma edição ou um arraste começou enquanto buscava: a resposta já pode estar velha.
             if (!fresh || closed || edits.current !== before || held.current > 0) return;
-            version.current = fresh.version;
-            setProperties(fresh.properties);
-            setRows(fresh.rows);
-            setViews(fresh.views);
-            setSavedFilters(fresh.savedFilters);
-            savedListeners.current.forEach((listener) => listener());
+            applyFresh(fresh);
         }
         function onActivity() {
             const wasIdle = idle();
@@ -97,7 +103,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             window.removeEventListener("online", onReturn);
             document.removeEventListener("visibilitychange", onReturn);
         };
-    }, [initial.id]);
+    }, [initial.id, applyFresh]);
 
     async function send<T>(method: string, path: string, body?: unknown): Promise<T | null> {
         saving.current++;
@@ -165,6 +171,24 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
                 setRows((prev) => [...prev, row]);
             }
             return row;
+        },
+
+        /** Importa uma planilha e mostra os cards novos. Devolve a mensagem de erro, ou null se deu certo. */
+        async importSheet(columns: { name: string; target: ImportTarget }[], sheetRows: string[][]): Promise<string | null> {
+            const res = await fetch(`/api/databases/${initial.id}/import`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ columns, rows: sheetRows }),
+            }).catch(() => null);
+            if (!res?.ok) {
+                const data = await res?.json().catch(() => null);
+                return data?.error ?? "Não foi possível importar. Confira a conexão e tente de novo.";
+            }
+            edits.current++;
+            // Se esta busca falhar, a próxima consulta do quadro ao vivo traz os cards.
+            const fresh = await fetch(`/api/databases/${initial.id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+            if (fresh && saving.current === 0) applyFresh(fresh);
+            return null;
         },
 
         /** Tira o card do resumo semanal por e-mail, ou põe de volta. Se falhar, volta ao que estava. */

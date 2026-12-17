@@ -1,5 +1,6 @@
 import { PropertyType } from "@prisma/client";
 import { z } from "zod";
+import { MAX_IMPORT_CELL, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, NEW_FIELD_TYPES } from "@/lib/import-cards";
 
 const propertyName = z.string().trim().min(1, "Nome obrigatório").max(100, "Nome muito longo");
 const propertyType = z.enum(PropertyType, { error: "Tipo de campo inválido" });
@@ -64,3 +65,14 @@ export const createFilterSchema = z.object({ name: filterName, criteria: filterC
 export const updateFilterSchema = z.object({ name: filterName.optional(), criteria: filterCriteria.optional() });
 
 export const createDatabaseSchema = z.object({ template: z.enum(["board"]).optional() });
+
+/** Importação de uma planilha: as colunas escolhidas e os textos delas, ainda sem converter. */
+export const importSchema = z.object({
+    columns: z.array(z.object({
+        name: z.string().transform((name) => name.trim().slice(0, 100) || "Coluna"),
+        target: z.union([z.object({ propertyId: z.string().min(1) }), z.object({ create: z.enum(NEW_FIELD_TYPES) })]),
+    })).min(1, "Escolha ao menos uma coluna").max(MAX_IMPORT_COLUMNS, `A planilha pode ter até ${MAX_IMPORT_COLUMNS} colunas`),
+    rows: z.array(z.array(z.string().max(MAX_IMPORT_CELL, "Um texto da planilha é longo demais").transform((text) => text.replaceAll("\0", ""))))
+        .min(1, "A planilha não tem linhas")
+        .max(MAX_IMPORT_ROWS, `A planilha pode ter até ${MAX_IMPORT_ROWS} linhas`),
+}).refine((b) => b.rows.every((row) => row.length === b.columns.length), "Dados inválidos");
