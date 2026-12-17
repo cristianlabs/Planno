@@ -2,7 +2,9 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy, Printer, History, LayoutTemplate } from "lucide-react";
+import { setEditableText } from "@/lib/editable-text";
 import { fileName } from "@/lib/export";
+import { useLiveCheck } from "@/components/useLiveCheck";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +19,8 @@ import { SharePanel } from "./SharePanel";
 import { TemplateDialog } from "./TemplateDialog";
 import { VersionHistory } from "./VersionHistory";
 import type { DatabaseData } from "@/types/database";
+
+const CHECK_EVERY = 5_000;
 
 interface WorkspaceMember {
     user: { id: string; name: string; avatarColor: string | null };
@@ -78,6 +82,11 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
     const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     /** Título digitado que ainda espera a pausa de digitação para ser salvo. */
     const pendingTitle = useRef<string | null>(null);
+    /** Título e ícone que estão no servidor, até onde esta tela sabe. */
+    const known = useRef({ title: initialPage.title, icon: initialPage.icon ?? null });
+    const patching = useRef(0);
+    /** Conta as mudanças feitas aqui, para descartar uma resposta que chegou no meio de uma delas. */
+    const edits = useRef(0);
     const { updatePage, setPages } = usePagesStore();
     const setCurrentWorkspace = useWorkspaceStore((s) => s.setCurrentWorkspace);
     const comments = {
@@ -100,13 +109,19 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
 
     const patch = useCallback(
         async (data: Record<string, unknown>) => {
+            edits.current++;
+            patching.current++;
             const res = await fetch(`/api/pages/${page.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(data),
-            });
+            }).finally(() => patching.current--);
             if (res.ok) {
                 const updated = await res.json();
+                // Só o que foi mudado aqui: se a resposta trouxe um título novo de outra pessoa, a próxima
+                // consulta ainda precisa notar a diferença para trocar o que está na tela.
+                if ("title" in data) known.current = { ...known.current, title: updated.title };
+                if ("icon" in data) known.current = { ...known.current, icon: updated.icon };
                 setPage((p) => ({ ...p, ...updated }));
                 updatePage(page.id, updated);
             }
@@ -114,8 +129,30 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
         [page.id, updatePage]
     );
 
+    // Título e ícone ao vivo. Só troca o que mudou no servidor: um título digitado aqui que não
+    // conseguiu ser salvo continua na tela.
+    useLiveCheck(page.id, CHECK_EVERY, async (isClosed) => {
+        const busy = () => pendingTitle.current !== null || patching.current > 0;
+        if (busy()) return true;
+        const before = edits.current;
+        const res = await fetch(`/api/pages/${page.id}/header`).catch(() => null);
+        const fresh: { title: string; icon: string | null } | null = res?.ok ? await res.json().catch(() => null) : null;
+        if (!fresh) return false;
+        if (isClosed() || busy() || edits.current !== before) return true;
+
+        const { title, icon } = known.current;
+        if (fresh.title === title && fresh.icon === icon) return true;
+        if (fresh.title !== title && titleRef.current)
+            setEditableText(titleRef.current, fresh.title === "Sem título" ? "" : fresh.title);
+        known.current = fresh;
+        setPage((p) => ({ ...p, ...fresh }));
+        updatePage(page.id, fresh);
+        return true;
+    });
+
     function onTitleInput() {
         if (!titleRef.current || !canEdit) return;
+        edits.current++;
         const title = titleRef.current.innerText.trim() || "Sem título";
         pendingTitle.current = title;
         if (saveTimeout.current) clearTimeout(saveTimeout.current);
