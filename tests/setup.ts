@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { assertTestDatabase } from "./test-db";
+import { resetDatabase } from "./reset-db";
 import { state } from "./state";
 
 // A sessão vem do teste, sem passar pelo login do NextAuth.
@@ -27,13 +27,10 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 
 beforeEach(async () => {
-    assertTestDatabase(process.env.DATABASE_URL!);
     state.session = null;
     state.mails = [];
     state.pending = [];
-    const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-        SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-    await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} CASCADE`);
+    await resetDatabase();
 });
 
 afterAll(async () => {

@@ -78,5 +78,21 @@ jobs:
         run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
 
       - name: Build
+        id: build
         if: ${{ !cancelled() && steps.preparo.outcome == 'success' }}
         run: npm run build
+
+      # Abre o app que acabou de ser montado no Chrome, que já vem instalado nos servidores do GitHub.
+      - name: Testes no navegador
+        id: navegador
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npm run test:e2e
+
+      # Imagem da tela e gravação de cada passo, para ver o que aconteceu sem repetir aqui.
+      - name: Guardar as telas dos testes que falharam
+        if: ${{ !cancelled() && steps.navegador.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: telas-dos-testes
+          path: test-results
+          retention-days: 7

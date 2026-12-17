@@ -28,7 +28,17 @@ Os testes chamam as rotas da API direto, num banco separado (`taskflow_test`), c
 
 `npm run test:watch` roda de novo a cada arquivo salvo.
 
-No GitHub, o fluxo `.github/workflows/testes.yml` roda lint, tipos, testes e build a cada envio para a `main` e em cada pull request. Ele também falha se o `prisma/schema.prisma` mudou sem uma migration. O resultado aparece na aba Actions e ao lado de cada commit.
+### No navegador
+
+```bash
+npm run test:e2e
+```
+
+Monta o app, sobe em http://localhost:3100 e o usa no Chrome como uma pessoa faria: criar conta, entrar, arrastar um card, escrever numa página, comentar e abrir no celular. Também falha se alguma tela der erro de JavaScript. Precisa do Google Chrome instalado, mas não usa o seu perfil nem abre janela (para ver acontecendo, `npm run test:e2e -- --headed`). Usa o mesmo banco `taskflow_test`, então não roda junto com o `npm test`. Os percursos ficam em `e2e/`.
+
+Quando um teste falha, a imagem da tela e a gravação ficam em `test-results/`. Para ver a gravação passo a passo: `npx playwright show-trace test-results/<pasta>/trace.zip`.
+
+No GitHub, o fluxo `.github/workflows/testes.yml` roda lint, tipos, testes, build e os testes no navegador a cada envio para a `main` e em cada pull request. Ele também falha se o `prisma/schema.prisma` mudou sem uma migration. O resultado aparece na aba Actions e ao lado de cada commit. Se um teste no navegador falhar, as telas ficam para baixar na página da execução, em "telas-dos-testes".
 
 ## Publicar na Vercel, com banco no Neon
 
