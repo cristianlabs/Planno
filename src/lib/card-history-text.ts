@@ -1,3 +1,5 @@
+import { CARD_REPEAT_LABELS, isCardRepeat } from "@/lib/card-repeat";
+
 /** Uma linha do histórico do card, como a API devolve. */
 export interface CardActivityItem {
     id: string;
@@ -14,6 +16,7 @@ export function activityText({ type, data }: Pick<CardActivityItem, "type" | "da
     const text = String(data.text ?? "");
     switch (type) {
         case "CREATED":
+            if (data.repeatOf !== undefined) return "concluiu o card anterior, e a repetição criou este";
             if (data.copyOf === undefined) return "criou o card";
             // A cópia de um card sem título não tem o que citar.
             return data.copyOf ? `criou o card como cópia de ${q(data.copyOf)}` : "criou o card como cópia de outro";
@@ -33,6 +36,8 @@ export function activityText({ type, data }: Pick<CardActivityItem, "type" | "da
             return `anexou ${q(data.name)}`;
         case "ATTACHMENT_REMOVED":
             return `removeu o anexo ${q(data.name)}`;
+        case "REPEAT":
+            return isCardRepeat(data.repeat) ? `definiu a repetição: ${q(CARD_REPEAT_LABELS[data.repeat])}` : "tirou a repetição";
         case "TRASHED":
             return "mandou o card para a lixeira";
         case "RESTORED":

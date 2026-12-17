@@ -12,6 +12,8 @@ export const copyTitle = (title: string) => (title.trim() ? `${title} (cópia)` 
 interface RowToCopy {
     id: string;
     order: number;
+    repeat: string | null;
+    repeatDay: number | null;
     values: { propertyId: string; value: Prisma.JsonValue }[];
     checklist: { text: string; done: boolean; order: number }[];
 }
@@ -19,6 +21,8 @@ interface RowToCopy {
 const rowToCopy = {
     id: true,
     order: true,
+    repeat: true,
+    repeatDay: true,
     values: { select: { propertyId: true, value: true } },
     checklist: { select: { text: true, done: true, order: true } },
 } satisfies Prisma.DatabaseRowSelect;
@@ -36,7 +40,7 @@ async function copyRows(tx: Tx, databaseId: string, rows: (RowToCopy & { newOrde
     const prop = (id: string) => propertyIds?.get(id) ?? id;
 
     await tx.databaseRow.createMany({
-        data: rows.map((r) => ({ id: ids.get(r.id)!, databaseId, order: r.newOrder ?? r.order })),
+        data: rows.map((r) => ({ id: ids.get(r.id)!, databaseId, order: r.newOrder ?? r.order, repeat: r.repeat, repeatDay: r.repeatDay })),
     });
     await tx.databaseValue.createMany({
         data: rows.flatMap((r) => r.values.map((v) => ({ rowId: ids.get(r.id)!, propertyId: prop(v.propertyId), value: json(v.value) }))),
@@ -77,7 +81,8 @@ async function positionAfter(tx: Tx, databaseId: string, rowId: string) {
 
 /**
  * Duplica um card logo abaixo dele, com "(cópia)" no título. Devolve null se o card não é da tabela ou está na lixeira.
- * Quem fica escondido do resumo semanal é o original; a cópia volta a aparecer.
+ * Quem fica escondido do resumo semanal é o original; a cópia volta a aparecer. Ela também não se repete,
+ * para a rotina não passar a nascer em dobro.
  */
 export async function duplicateRow(tx: Tx, databaseId: string, rowId: string) {
     const row = await tx.databaseRow.findFirst({ where: { id: rowId, databaseId, deletedAt: null }, select: rowToCopy });
@@ -93,7 +98,7 @@ export async function duplicateRow(tx: Tx, databaseId: string, rowId: string) {
     const values = row.values.map((v) =>
         v.propertyId === title?.id && typeof v.value === "string" ? { ...v, value: copyTitle(v.value) } : v
     );
-    const ids = await copyRows(tx, databaseId, [{ ...row, values, newOrder: order }]);
+    const ids = await copyRows(tx, databaseId, [{ ...row, values, newOrder: order, repeat: null, repeatDay: null }]);
     return ids.get(rowId)!;
 }
 

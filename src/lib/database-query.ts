@@ -16,6 +16,8 @@ export const databaseContent = {
             id: true,
             order: true,
             hiddenFromDigest: true,
+            repeat: true,
+            repeatDay: true,
             values: { select: { propertyId: true, value: true } },
             checklist: { orderBy: { order: "asc" }, select: { id: true, text: true, done: true, order: true } },
         },

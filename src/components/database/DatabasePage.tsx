@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Table2, Columns, Calendar, FileUp, List, Plus } from "lucide-react";
@@ -9,6 +9,7 @@ import type { CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { FilterBar } from "./FilterBar";
 import { KanbanView } from "./KanbanView";
 import { TableView } from "./TableView";
+import { formatDate } from "./CellRenderer";
 import { BoardCalendarView } from "./BoardCalendarView";
 import { useDatabase } from "./useDatabase";
 import { useFilters } from "./useFilters";
@@ -26,6 +27,9 @@ const VIEW_ICONS: Record<ViewType, React.ReactNode> = {
     LIST: <List className="h-3.5 w-3.5" />,
     GALLERY: <Table2 className="h-3.5 w-3.5" />,
 };
+
+/** Quanto tempo fica o aviso de que o próximo card foi criado. */
+const REPEAT_NOTICE = 8_000;
 
 interface DatabasePageProps {
     db: DatabaseData;
@@ -51,6 +55,13 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
     const openRow = db.rows.find((r) => r.id === cardId);
     const openCard = useCallback((id: string) => window.history.replaceState(null, "", `?card=${id}`), []);
     const closeCard = useCallback(() => window.history.replaceState(null, "", window.location.pathname), []);
+
+    const { repeated, clearRepeated } = db;
+    useEffect(() => {
+        if (!repeated) return;
+        const timer = setTimeout(clearRepeated, REPEAT_NOTICE);
+        return () => clearTimeout(timer);
+    }, [repeated, clearRepeated]);
 
     async function addView(type: "KANBAN" | "CALENDAR") {
         const view = await db.addView(type);
@@ -136,6 +147,15 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
                     <TableView db={db} rows={filter.rows} canEdit={canEdit} />
                 )}
             </div>
+
+            {/* Acima da janela do card, de onde também dá para concluir. */}
+            {repeated && (
+                <p role="status" className="fixed bottom-4 left-1/2 z-[60] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 shadow-lg dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">
+                    {"undone" in repeated
+                        ? "O próximo card foi desfeito, e este voltou a se repetir."
+                        : `Este card se repete: o próximo já foi criado${repeated.due ? `, com prazo em ${formatDate(repeated.due)}` : ""}.`}
+                </p>
+            )}
 
             {importing && <ImportDialog db={db} onClose={closeImport} />}
             {openRow && <CardDialog key={openRow.id} db={db} row={openRow} canEdit={canEdit} isOwner={isOwner} comments={comments} onClose={closeCard} />}

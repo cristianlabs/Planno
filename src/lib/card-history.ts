@@ -26,6 +26,7 @@ export type CardActivityType =
     | "CHECKLIST_REMOVED"
     | "ATTACHMENT_ADDED"
     | "ATTACHMENT_REMOVED"
+    | "REPEAT"
     | "TRASHED"
     | "RESTORED";
 

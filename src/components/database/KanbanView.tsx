@@ -8,12 +8,13 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ListChecks, Plus } from "lucide-react";
+import { ListChecks, Plus, Repeat } from "lucide-react";
 import type { DbProperty, DbRow, SelectOption } from "@/types/database";
 import { SELECT_COLOR_CLASSES } from "@/types/database";
 import { Avatar } from "@/components/ui/Avatar";
 import { ColumnMenu } from "./ColumnMenu";
 import { formatDate, selectedPeople } from "./CellRenderer";
+import { CARD_REPEAT_LABELS, isCardRepeat } from "@/lib/card-repeat";
 import { CARDS_PER_PAGE, cellValue, splitColumn } from "@/lib/cards";
 import type { DatabaseController } from "./useDatabase";
 import { clsx } from "clsx";
@@ -336,12 +337,13 @@ function CardFace({ db, row, titleId }: { db: DatabaseController; row: DbRow; ti
     const people = new Set(db.properties.filter((p) => p.type === "PERSON").flatMap((p) => selectedPeople(db.people, cellValue(row, p.id))));
     const checklist = row.checklist ?? [];
     const checked = checklist.filter((i) => i.done).length;
+    const repeat = isCardRepeat(row.repeat) ? CARD_REPEAT_LABELS[row.repeat] : null;
     const complete = checklist.length > 0 && checked === checklist.length;
 
     return (
         <>
             <p className="break-words font-medium">{title ? String(title) : "Sem título"}</p>
-            {(tags.length > 0 || dates.length > 0 || people.size > 0 || checklist.length > 0) && (
+            {(tags.length > 0 || dates.length > 0 || people.size > 0 || checklist.length > 0 || repeat) && (
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                     {tags.map((tag) => (
                         <span key={tag.id} className={clsx("rounded px-1.5 py-0.5 text-[11px] font-medium", SELECT_COLOR_CLASSES[tag.color] ?? SELECT_COLOR_CLASSES.gray)}>
@@ -351,6 +353,11 @@ function CardFace({ db, row, titleId }: { db: DatabaseController; row: DbRow; ti
                     {dates.map((date) => (
                         <span key={date} className="text-[11px] text-neutral-500 dark:text-neutral-400">{formatDate(date)}</span>
                     ))}
+                    {repeat && (
+                        <span title={`Repete: ${repeat.toLowerCase()}`} className="text-neutral-500 dark:text-neutral-400">
+                            <Repeat className="h-3 w-3" aria-hidden />
+                        </span>
+                    )}
                     {checklist.length > 0 && (
                         <span
                             title={`Checklist: ${checked} de ${checklist.length} feitos`}

@@ -373,6 +373,14 @@ model DatabaseRow {
     hiddenFromDigest Boolean   @default(false) @map("hidden_from_digest")
     /// Quando foi para a lixeira. Vazio: o card está no quadro. Continua com tudo dele até ser apagado de vez.
     deletedAt  DateTime?       @map("deleted_at")
+    /// Repetição: DAILY, WEEKDAYS, WEEKLY, MONTHLY ou YEARLY. Ao concluir o card, ela passa para o próximo. null: não repete.
+    repeat     String?
+    /// Dia do mês que se quer, quando um mês curto encurtou o prazo (dia 31 que caiu em 28 de fevereiro).
+    repeatDay  Int?            @map("repeat_day")
+    /// Card concluído que deu origem a este, para desfazer se ele for reaberto.
+    repeatOfId String?         @map("repeat_of_id")
+    repeatOf   DatabaseRow?    @relation("CardRepeat", fields: [repeatOfId], references: [id], onDelete: SetNull)
+    repeats    DatabaseRow[]   @relation("CardRepeat")
     values     DatabaseValue[]
     comments   Comment[]
     attachments Attachment[]
@@ -382,6 +390,7 @@ model DatabaseRow {
     updatedAt  DateTime        @updatedAt @map("updated_at")
 
     @@index([databaseId, order])
+    @@index([repeatOfId])
     @@map("database_rows")
 }
 
@@ -409,7 +418,7 @@ model CardActivity {
     actorId   String?     @map("actor_id")
     actor     User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
     /// CREATED, VALUE, CHECKLIST_ADDED, CHECKLIST_DONE, CHECKLIST_UNDONE, CHECKLIST_RENAMED,
-    /// CHECKLIST_REMOVED, ATTACHMENT_ADDED, ATTACHMENT_REMOVED, TRASHED ou RESTORED.
+    /// CHECKLIST_REMOVED, ATTACHMENT_ADDED, ATTACHMENT_REMOVED, REPEAT, TRASHED ou RESTORED.
     type      String
     data      Json
     createdAt DateTime    @default(now()) @map("created_at")

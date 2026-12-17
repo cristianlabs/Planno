@@ -6,6 +6,8 @@ import { SELECT_COLORS } from "@/types/database";
 import { useLiveCheck } from "@/components/useLiveCheck";
 import { applyOptionChange } from "@/lib/options";
 import type { ImportTarget } from "@/lib/import-cards";
+import type { CardRepeat } from "@/lib/card-repeat";
+import type { RepeatResult } from "@/lib/repeat-card";
 import type { OptionChange } from "@/lib/validations/database";
 
 const CHECK_EVERY = 3_000;
@@ -25,6 +27,9 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const [failed, setFailed] = useState(false);
     /** Cards criados nesta tela, que continuam à vista mesmo sem combinar com o filtro. */
     const [created, setCreated] = useState<ReadonlySet<string>>(new Set());
+    /** O que a repetição acabou de fazer, para avisar quem concluiu o card. */
+    const [repeated, setRepeated] = useState<RepeatResult>(null);
+    const clearRepeated = useCallback(() => setRepeated(null), []);
     const version = useRef(initial.version);
     const held = useRef(0);
     const saving = useRef(0);
@@ -86,6 +91,22 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         return data;
     }
 
+    /** Busca o quadro já, sem esperar a próxima consulta. Se não der, ela traz as mudanças. */
+    async function reload() {
+        const before = edits.current;
+        const fresh = await fetch(`/api/databases/${initial.id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        if (fresh && saving.current === 0 && held.current === 0 && edits.current === before) applyFresh(fresh);
+    }
+
+    /** Concluir um card que se repete cria outro, e reabri-lo desfaz: mostra isso na hora. */
+    async function afterRepeat(result: RepeatResult | undefined) {
+        if (!result) return;
+        // O card novo fica à vista mesmo com filtro ou numa coluna com "Ver mais".
+        if ("created" in result) setCreated((prev) => new Set(prev).add(result.created));
+        setRepeated(result);
+        await reload();
+    }
+
     /** Troca a checklist de um card na tela. */
     function setChecklist(rowId: string, change: (items: ChecklistItem[]) => ChecklistItem[]) {
         setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, checklist: change(r.checklist ?? []) } : r)));
@@ -122,10 +143,14 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         views,
         savedFilters,
         failed,
+        repeated,
+        clearRepeated,
 
-        setCellValue(rowId: string, propertyId: string, value: unknown) {
+        async setCellValue(rowId: string, propertyId: string, value: unknown) {
             setRows((prev) => prev.map((r) => (r.id === rowId ? withValue(r, propertyId, value) : r)));
-            return send("PUT", "/values", { rowId, propertyId, value });
+            const saved = await send<{ repeat?: RepeatResult }>("PUT", "/values", { rowId, propertyId, value });
+            await afterRepeat(saved?.repeat);
+            return saved;
         },
 
         async addRow(values: { propertyId: string; value: string }[] = []) {
@@ -149,9 +174,7 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
                 return data?.error ?? "Não foi possível importar. Confira a conexão e tente de novo.";
             }
             edits.current++;
-            // Se esta busca falhar, a próxima consulta do quadro ao vivo traz os cards.
-            const fresh = await fetch(`/api/databases/${initial.id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-            if (fresh && saving.current === 0) applyFresh(fresh);
+            await reload();
             return null;
         },
 
@@ -160,6 +183,14 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, hiddenFromDigest } : r)));
             const saved = await send("PATCH", `/rows/${rowId}`, { hiddenFromDigest });
             if (!saved) setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, hiddenFromDigest: !hiddenFromDigest } : r)));
+        },
+
+        /** Define a repetição do card; null: não repete. Se falhar, volta ao que estava. */
+        async setRepeat(rowId: string, repeat: CardRepeat | null) {
+            const old = rows.find((r) => r.id === rowId);
+            setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, repeat, repeatDay: null } : r)));
+            const saved = await send("PATCH", `/rows/${rowId}`, { repeat });
+            if (!saved) setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, repeat: old?.repeat, repeatDay: old?.repeatDay } : r)));
         },
 
         /** Duplica o card; a cópia entra logo abaixo dele, como o servidor a posicionou. */
@@ -189,8 +220,9 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
                     .map((r) => (r.id === rowId ? withValue(r, propertyId, value) : r))
                     .sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0))
             );
-            const saved = await send<{ order?: number }>("PATCH", "/rows", { rowId, propertyId, value, ...neighbors });
+            const saved = await send<{ order?: number; repeat?: RepeatResult }>("PATCH", "/rows", { rowId, propertyId, value, ...neighbors });
             if (saved?.order !== undefined) setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, order: saved.order! } : r)));
+            await afterRepeat(saved?.repeat);
         },
 
         /**

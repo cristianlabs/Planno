@@ -8,6 +8,7 @@ import { CommentsPanel, type CommentsPanelProps } from "@/components/comments/Co
 import { CardAttachments } from "./CardAttachments";
 import { CardChecklist } from "./CardChecklist";
 import { CardHistory } from "./CardHistory";
+import { CardRepeat } from "./CardRepeat";
 import { CellRenderer } from "./CellRenderer";
 import { cellValue } from "@/lib/cards";
 import type { DatabaseController } from "./useDatabase";
@@ -102,6 +103,8 @@ export function CardDialog({ db, row, canEdit, isOwner = false, comments, onClos
                         </button>
                     )}
                 </div>
+
+                <CardRepeat db={db} row={row} canEdit={canEdit} />
 
                 {isOwner ? (
                     <label className="mt-4 flex w-fit cursor-pointer items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">

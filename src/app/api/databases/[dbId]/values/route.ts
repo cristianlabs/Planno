@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { recordValueChange } from "@/lib/card-history";
 import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
+import { statusChanged } from "@/lib/repeat-card";
 import { setValueSchema } from "@/lib/validations/database";
 
 type Ctx = { params: Promise<{ dbId: string }> };
@@ -41,7 +42,7 @@ export async function PUT(req: Request, { params }: Ctx) {
 
     const people = new Map(members.map((m) => [m.userId, m.user.name]));
     const previous = row.values.find((v) => v.propertyId === propertyId)?.value ?? null;
-    const record = (after: unknown) => recordValueChange(prisma, rowId, session.user.id, property, previous, after, people);
+    const record = (after: unknown, db: Prisma.TransactionClient = prisma) => recordValueChange(db, rowId, session.user.id, property, previous, after, people);
 
     if (property.type === "PERSON") {
         const userIds = (list: unknown) => [...new Set(Array.isArray(list) ? list : [])].filter((id) => members.some((m) => m.userId === id)) as string[];
@@ -84,13 +85,19 @@ export async function PUT(req: Request, { params }: Ctx) {
         return Response.json(result);
     }
 
-    const result = await prisma.databaseValue.upsert({
-        where: key,
-        create: { rowId, propertyId, value },
-        update: { value },
+    const result = await prisma.$transaction(async (tx) => {
+        const saved = await tx.databaseValue.upsert({
+            where: key,
+            create: { rowId, propertyId, value },
+            update: { value },
+        });
+        await record(body.data.value ?? null, tx);
+        const repeat = property.type === "SELECT"
+            ? await statusChanged(tx, dbId, rowId, session.user.id, propertyId, previous, body.data.value ?? null)
+            : null;
+        await boardChanged(tx, dbId);
+        return { ...saved, repeat };
     });
-    await record(body.data.value ?? null);
-    await boardChanged(prisma, dbId);
 
     return Response.json(result);
 }

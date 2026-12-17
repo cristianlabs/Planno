@@ -2,6 +2,7 @@ import { z } from "zod";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { recordActivity } from "@/lib/card-history";
+import { CARD_REPEATS } from "@/lib/card-repeat";
 import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 
@@ -15,9 +16,16 @@ async function getMember(dbId: string, userId: string) {
     return db?.page.workspace.members[0] ?? null;
 }
 
-const updateRowSchema = z.object({ hiddenFromDigest: z.boolean({ error: "Valor inválido" }) });
+const updateRowSchema = z.object({
+    hiddenFromDigest: z.boolean({ error: "Valor inválido" }).optional(),
+    /** Repetição do card; null: não repete. */
+    repeat: z.enum(CARD_REPEATS, { error: "Repetição inválida" }).nullable().optional(),
+}).refine((data) => data.hiddenFromDigest !== undefined || data.repeat !== undefined, "Nada para mudar");
 
-/** Tira o card do resumo semanal por e-mail, ou põe de volta. Só o proprietário do workspace decide. */
+/**
+ * Muda a repetição do card, ou tira o card do resumo semanal por e-mail. Quem edita o quadro define a
+ * repetição; o resumo, só o proprietário do workspace.
+ */
 export async function PATCH(req: Request, { params }: Ctx) {
     const session = await auth();
     if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
@@ -25,18 +33,29 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const { dbId, rowId } = await params;
     const member = await getMember(dbId, session.user.id);
     if (!member) return Response.json({ error: "Não encontrado" }, { status: 404 });
-    if (member.role !== "OWNER") return Response.json({ error: "Só o proprietário tira cards do resumo" }, { status: 403 });
+    if (member.role === "GUEST") return Response.json({ error: "Sem permissão" }, { status: 403 });
 
     const body = await readBody(req, updateRowSchema);
     if (body.error) return body.error;
 
-    const { count } = await prisma.databaseRow.updateMany({
-        where: { id: rowId, databaseId: dbId, deletedAt: null },
-        data: { hiddenFromDigest: body.data.hiddenFromDigest },
+    const { hiddenFromDigest, repeat } = body.data;
+    if (hiddenFromDigest !== undefined && member.role !== "OWNER")
+        return Response.json({ error: "Só o proprietário tira cards do resumo" }, { status: 403 });
+
+    const found = await prisma.$transaction(async (tx) => {
+        const row = await tx.databaseRow.findFirst({ where: { id: rowId, databaseId: dbId, deletedAt: null }, select: { repeat: true } });
+        if (!row) return false;
+        const changed = repeat !== undefined && repeat !== row.repeat;
+        await tx.databaseRow.update({
+            where: { id: rowId },
+            data: { hiddenFromDigest, ...(changed && { repeat, repeatDay: null }) },
+        });
+        if (changed) await recordActivity(tx, rowId, session.user.id, "REPEAT", { repeat });
+        await boardChanged(tx, dbId);
+        return true;
     });
-    if (count === 0) return Response.json({ error: "Não encontrado" }, { status: 404 });
-    await boardChanged(prisma, dbId);
-    return Response.json({ ok: true, hiddenFromDigest: body.data.hiddenFromDigest });
+    if (!found) return Response.json({ error: "Não encontrado" }, { status: 404 });
+    return Response.json({ ok: true, ...body.data });
 }
 
 /** Manda o card para a lixeira. Apagar de vez e restaurar ficam em `trash/route.ts`. */

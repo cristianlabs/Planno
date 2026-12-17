@@ -38,6 +38,10 @@ export interface DbRow {
     order: number;
     /** O proprietário tirou o card do resumo semanal por e-mail. */
     hiddenFromDigest?: boolean;
+    /** Repetição do card, como em `CARD_REPEATS`. Vazio: não repete. */
+    repeat?: string | null;
+    /** Dia do mês que a repetição procura, se o prazo atual caiu num mês mais curto. */
+    repeatDay?: number | null;
     values: DbValue[];
     /** Itens da checklist, em ordem. */
     checklist?: ChecklistItem[];

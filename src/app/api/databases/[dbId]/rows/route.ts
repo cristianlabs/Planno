@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { renumberRows as renumber } from "@/lib/duplicate";
+import { statusChanged } from "@/lib/repeat-card";
 import { peopleOf, recordActivity, recordValueChange } from "@/lib/card-history";
 
 type Ctx = { params: Promise<{ dbId: string }> };
@@ -123,7 +124,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!row || !property) return Response.json({ error: "Não encontrado" }, { status: 404 });
     const people = property.type === "PERSON" ? await peopleOf(prisma, dbId) : new Map<string, string>();
 
-    const order = await prisma.$transaction(async (tx) => {
+    const { order, repeat } = await prisma.$transaction(async (tx) => {
         await recordValueChange(tx, rowId, session.user.id, property, row.values[0]?.value ?? null, value, people);
         await tx.databaseValue.upsert({
             where: { rowId_propertyId: { rowId, propertyId } },
@@ -137,9 +138,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
         }
         if (position !== undefined && position !== null)
             await tx.databaseRow.update({ where: { id: rowId }, data: { order: position } });
+        const repeat = await statusChanged(tx, dbId, rowId, session.user.id, propertyId, row.values[0]?.value ?? null, value);
         await boardChanged(tx, dbId);
-        return position ?? undefined;
+        return { order: position ?? undefined, repeat };
     });
 
-    return Response.json({ ok: true, order });
+    return Response.json({ ok: true, order, repeat });
 }

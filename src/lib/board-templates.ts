@@ -14,7 +14,7 @@ interface TemplateContent {
     properties: { key: string; name: string; type: PropertyType; order: number; config: Prisma.JsonValue }[];
     views: { name: string; type: ViewType; order: number; config: Prisma.JsonValue }[];
     savedFilters: { name: string; person: string; tag: string; due: string }[];
-    rows: { values: { key: string; value: Prisma.JsonValue }[]; checklist: string[] }[];
+    rows: { values: { key: string; value: Prisma.JsonValue }[]; checklist: string[]; /** Falta nos modelos salvos antes de existir a repetição. */ repeat?: string | null }[];
 }
 
 const json = (v: Prisma.JsonValue) => (v === null ? Prisma.DbNull : (v as Prisma.InputJsonValue));
@@ -34,6 +34,7 @@ export async function templateContent(tx: Tx, databaseId: string, withCards: boo
             where: { databaseId, deletedAt: null },
             orderBy: { order: "asc" },
             select: {
+                repeat: true,
                 values: { where: { property: { type: { notIn: LEFT_OUT } } }, select: { propertyId: true, value: true } },
                 checklist: { orderBy: { order: "asc" }, select: { text: true } },
             },
@@ -46,6 +47,7 @@ export async function templateContent(tx: Tx, databaseId: string, withCards: boo
         rows: rows.map((row) => ({
             values: row.values.filter((v) => v.value !== null).map((v) => ({ key: v.propertyId, value: v.value })),
             checklist: row.checklist.map((item) => item.text),
+            repeat: row.repeat,
         })),
     };
 }
@@ -78,7 +80,7 @@ export async function createFromTemplate(tx: Tx, template: { name: string; icon:
     await tx.boardFilter.createMany({ data: content.savedFilters.map((f, i) => ({ ...f, databaseId, createdAt: new Date(now + i) })) });
 
     const rows = content.rows.map((row, order) => ({ ...row, id: randomUUID(), order }));
-    await tx.databaseRow.createMany({ data: rows.map(({ id, order }) => ({ id, databaseId, order })) });
+    await tx.databaseRow.createMany({ data: rows.map(({ id, order, repeat }) => ({ id, databaseId, order, repeat })) });
     await tx.databaseValue.createMany({
         data: rows.flatMap((row) => row.values.map((v) => ({ rowId: row.id, propertyId: ids.get(v.key)!, value: json(v.value) }))),
     });
