@@ -2,6 +2,11 @@
 @plugin "@tailwindcss/typography";
 
 @layer base {
+    /* O navegador desenha ícone de calendário, listas e barras de rolagem conforme o tema. */
+    html {
+        color-scheme: light dark;
+    }
+
     body {
         @apply bg-white text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100;
     }
@@ -111,6 +116,9 @@
 @media print {
     @page {
         margin: 16mm;
+    }
+    html {
+        color-scheme: light;
     }
     body {
         background: white;
