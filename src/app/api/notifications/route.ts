@@ -1,9 +1,17 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { createDueReminders } from "@/lib/due-reminders";
+import { reportError } from "@/lib/error-alerts";
 import { createEventReminders } from "@/lib/event-reminders";
 import { prisma } from "@/lib/prisma";
+
+/** O sino continua funcionando, mas a falha vai para o log e para o aviso de erros. */
+const failed = (where: string) => (error: unknown) => {
+  console.error(`Falha ao ${where}:`, error);
+  after(() => reportError(error, { where }));
+};
 
 /** Quantos avisos o sino mostra. */
 const MAX_SHOWN = 30;
@@ -14,8 +22,8 @@ export async function GET() {
 
   // Se os avisos de prazo falharem, o sino continua mostrando os outros.
   await Promise.all([
-    createDueReminders(session.user.id).catch((e) => console.error("Falha ao criar avisos de prazo:", e)),
-    createEventReminders(session.user.id).catch((e) => console.error("Falha ao criar lembretes de evento:", e)),
+    createDueReminders(session.user.id).catch(failed("criar avisos de prazo")),
+    createEventReminders(session.user.id).catch(failed("criar lembretes de evento")),
   ]);
 
   const notifications = await prisma.notification.findMany({

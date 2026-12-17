@@ -32,7 +32,7 @@ No GitHub, o fluxo `.github/workflows/testes.yml` roda lint, tipos, testes e bui
 
 ## Publicar na Vercel, com banco no Neon
 
-Preencha na Vercel `DATABASE_URL` (endereço do Neon com `-pooler`), `DATABASE_URL_UNPOOLED` (sem `-pooler`), `AUTH_SECRET`, `APP_URL`, `SMTP_URL`, `EMAIL_FROM` e `CRON_SECRET`.
+Preencha na Vercel `DATABASE_URL` (endereço do Neon com `-pooler`), `DATABASE_URL_UNPOOLED` (sem `-pooler`), `AUTH_SECRET`, `APP_URL`, `SMTP_URL`, `EMAIL_FROM`, `CRON_SECRET` e, para receber os avisos de erro, `ERROR_EMAIL`.
 
 Todo dia às 8h (horário de Brasília) a Vercel dispara o resumo semanal por e-mail, configurado em `vercel.json`; cada workspace só envia no dia da semana que o proprietário escolheu em Configurações. Sem o `CRON_SECRET`, o disparo é recusado. No servidor próprio, quem dispara é o serviço `cron` do `docker-compose.prod.yml`.
 
@@ -59,6 +59,12 @@ Para ver o que está acontecendo:
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f app
 ```
+
+## Aviso de erros
+
+Preencha `ERROR_EMAIL` com o endereço de quem cuida do app (ou vários, separados por vírgula). Quando algo quebra, no servidor ou na tela de alguém que entrou no app, essa pessoa recebe um e-mail com o erro, onde foi e o código que apareceu na tela. O mesmo erro gera no máximo um e-mail por hora, e todos somados, dez.
+
+O aviso usa o mesmo `SMTP_URL` dos outros e-mails, e depende de o app estar no ar: se o servidor inteiro cair, ou o e-mail parar de funcionar, ele não chega.
 
 ## Backup
 

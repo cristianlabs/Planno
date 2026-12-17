@@ -21,6 +21,7 @@ services:
       SMTP_URL: ${SMTP_URL:?preencha no .env.prod}
       EMAIL_FROM: ${EMAIL_FROM:?preencha no .env.prod}
       CRON_SECRET: ${CRON_SECRET:?preencha no .env.prod}
+      ERROR_EMAIL: ${ERROR_EMAIL:-}
 
   # Dispara o resumo semanal por e-mail todo dia às 8h de Brasília (11h UTC). Cada workspace
   # só manda no dia da semana que o proprietário escolheu.

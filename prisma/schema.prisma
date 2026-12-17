@@ -91,6 +91,20 @@ model LoginAttempt {
     @@map("login_attempts")
 }
 
+/// Erros já avisados por e-mail, para o mesmo problema não mandar um aviso a cada acesso.
+model ErrorAlert {
+    /// Hash do tipo de erro e de onde ele aconteceu.
+    key        String    @id
+    /// Quantas vezes aconteceu depois do último e-mail.
+    missed     Int       @default(0)
+    /// Quando saiu o último e-mail. Vazio: ainda não saiu, porque o limite geral por hora tinha acabado.
+    lastSentAt DateTime? @map("last_sent_at")
+    lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+
+    @@index([lastSentAt])
+    @@map("error_alerts")
+}
+
 model Workspace {
     id        String   @id @default(cuid())
     name      String
