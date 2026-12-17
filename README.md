@@ -42,7 +42,7 @@ No GitHub, o fluxo `.github/workflows/testes.yml` roda lint, tipos, testes, buil
 
 ## Publicar na Vercel, com banco no Neon
 
-Preencha na Vercel `DATABASE_URL` (endereço do Neon com `-pooler`), `DATABASE_URL_UNPOOLED` (sem `-pooler`), `AUTH_SECRET`, `APP_URL`, `SMTP_URL`, `EMAIL_FROM`, `CRON_SECRET` e, para receber os avisos de erro, `ERROR_EMAIL`.
+Preencha na Vercel `DATABASE_URL` (endereço do Neon com `-pooler`), `DATABASE_URL_UNPOOLED` (sem `-pooler`), `AUTH_SECRET`, `APP_URL`, `SMTP_URL`, `EMAIL_FROM`, `CRON_SECRET` e, para receber os avisos de erro, `ERROR_EMAIL`. Para os anexos não ocuparem o banco, preencha também as variáveis `S3_*` (veja [Anexos](#anexos)).
 
 Todo dia às 8h (horário de Brasília) a Vercel dispara o resumo semanal por e-mail, configurado em `vercel.json`; cada workspace só envia no dia da semana que o proprietário escolheu em Configurações. Sem o `CRON_SECRET`, o disparo é recusado. No servidor próprio, quem dispara é o serviço `cron` do `docker-compose.prod.yml`.
 
@@ -82,6 +82,30 @@ DELETE FROM two_factors WHERE user_id = (SELECT id FROM users WHERE email = 'pes
 
 Os segredos ficam cifrados com o `AUTH_SECRET`. Se ele for trocado, os códigos do aplicativo param de funcionar: cada pessoa entra com um código de recuperação, usa outro para desligar e liga de novo.
 
+## Anexos
+
+Os arquivos enviados ficam fora do banco, que só guarda o nome, o tamanho e a quem pertencem. Cada arquivo tem até 4 MB, e o app confere a permissão toda vez que alguém abre um.
+
+- **Servidor próprio:** já vem pronto. Ficam no volume `attachments_data`.
+- **Vercel:** precisa de um serviço compatível com S3, como Cloudflare R2, AWS S3 ou Neon Object Storage. Crie um bucket **privado** e uma chave que leia, grave e apague só nele, e preencha na Vercel:
+
+| Variável | Valor |
+| --- | --- |
+| `S3_ENDPOINT` | Endereço do serviço, sem o nome do bucket. No R2: `https://<id-da-conta>.r2.cloudflarestorage.com` |
+| `S3_BUCKET` | Nome do bucket |
+| `S3_ACCESS_KEY_ID` e `S3_SECRET_ACCESS_KEY` | A chave |
+| `S3_REGION` | Vazio no R2. Na AWS e no Neon, a região, como `us-east-1` |
+
+Sem nada configurado, como em desenvolvimento, os arquivos ficam no banco. Se o serviço falhar na hora de um envio, o arquivo também vai para o banco, e quem está em `ERROR_EMAIL` é avisado.
+
+Uma vez por dia, às 4h, `/api/cron/anexos` move para fora os arquivos que ainda estão no banco e apaga os que nenhum anexo usa há 30 dias. Para mover tudo logo depois de configurar, repita até `inDatabase` ser 0:
+
+```bash
+curl -H "Authorization: Bearer <CRON_SECRET>" https://<seu-endereço>/api/cron/anexos
+```
+
+Use um bucket para cada banco, um de produção e outro de testes. E não apague as variáveis nem troque de bucket depois: os anexos já enviados são lidos de lá.
+
 ## Notificações no celular
 
 Cada pessoa liga em Perfil, em "Notificações neste aparelho". Chegam os mesmos avisos do sino: menções, cards atribuídos, prazos e lembretes de eventos. No iPhone e no iPad é preciso antes adicionar o Planno à tela de início, pelo Safari, e abrir por lá. Fora do `localhost`, só funciona com HTTPS.
@@ -101,7 +125,7 @@ O aviso usa o mesmo `SMTP_URL` dos outros e-mails, e depende de o app estar no a
 
 ## Backup
 
-O banco inteiro, com os anexos, é copiado uma vez por dia para a pasta `backups`, em um arquivo por dia do mês (`dia-04.dump`). **Copie essa pasta para fora do servidor**: se ele for perdido, os backups vão junto.
+Uma vez por dia, a pasta `backups` recebe uma cópia do banco, em um arquivo por dia do mês (`dia-04.dump`), e os anexos novos, em `backups/anexos`. Os anexos apagados no app não são apagados dessa pasta. **Copie essa pasta para fora do servidor**: se ele for perdido, os backups vão junto.
 
 Para restaurar, o app precisa estar parado. Isto substitui os dados atuais pelos do backup:
 
@@ -114,7 +138,13 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres 
 ```
 
 ```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps -u root -v "$PWD/backups:/backups:ro" app sh -c 'cp -r /backups/anexos /arquivos/ && chown -R node:node /arquivos'
+```
+
+```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
 Em um servidor novo, suba o app uma vez antes de restaurar e não crie contas até terminar.
+
+Na Vercel, o backup do banco é o do Neon, e ele não inclui os arquivos do bucket.

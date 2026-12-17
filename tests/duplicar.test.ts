@@ -54,7 +54,7 @@ describe("duplicar card", () => {
         const files = await prisma.attachment.findMany({ where: { rowId: copy.id } });
         expect(files).toHaveLength(1);
         expect(files[0]).toMatchObject({ name: "foto.png", mimeType: "image/png", size: 3, workspaceId: ana.workspace.id });
-        expect(Buffer.from(files[0].data).toString()).toBe("abc");
+        expect(Buffer.from(files[0].data!).toString()).toBe("abc");
         expect(await prisma.comment.count({ where: { rowId: copy.id } })).toBe(0);
 
         // O original continua como estava.

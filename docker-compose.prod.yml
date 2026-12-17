@@ -22,10 +22,15 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:?preencha no .env.prod}
       CRON_SECRET: ${CRON_SECRET:?preencha no .env.prod}
       ERROR_EMAIL: ${ERROR_EMAIL:-}
+      # Os anexos ficam nesta pasta, fora do banco.
+      ATTACHMENTS_DIR: /arquivos
+    volumes:
+      - attachments_data:/arquivos
 
   # Dispara o resumo semanal por e-mail todo dia às 8h de Brasília (11h UTC). Cada workspace
   # só manda no dia da semana que o proprietário escolheu. A cada 5 minutos, envia também as
-  # notificações de prazos e de eventos a quem as ligou no celular.
+  # notificações de prazos e de eventos a quem as ligou no celular. Às 4h, move para a pasta os
+  # anexos que ainda estiverem no banco e apaga os arquivos sem uso há um mês.
   cron:
     image: alpine:3
     restart: unless-stopped
@@ -39,7 +44,7 @@ services:
       - -c
       - |
         chamar='wget -q -O - --header "Authorization: Bearer '"$$CRON_SECRET"'" http://app:3000/api/cron'
-        printf '%s\n' "0 11 * * * $$chamar/resumo-semanal" "*/5 * * * * $$chamar/avisos" | crontab -
+        printf '%s\n' "0 11 * * * $$chamar/resumo-semanal" "*/5 * * * * $$chamar/avisos" "0 7 * * * $$chamar/anexos" | crontab -
         exec crond -f -l 6
 
   # Recebe os acessos e cuida do certificado HTTPS sozinho.
@@ -71,6 +76,8 @@ services:
   # Uma cópia por dia em ./backups, com um arquivo para cada dia do mês.
   # O arquivo do mês anterior só é substituído depois que a cópia nova dá certo,
   # e um banco sem contas não é copiado, para não cobrir um backup bom com um vazio.
+  # Os anexos vão para ./backups/anexos. Um anexo nunca muda, então só os novos são copiados,
+  # e nada é apagado de lá.
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -85,16 +92,29 @@ services:
       PGDATABASE: planno
     volumes:
       - ./backups:/backups
+      - attachments_data:/arquivos:ro
     command:
       - sh
       - -c
       - |
         umask 077
+        copiar_anexos() {
+          mkdir -p /backups/anexos
+          [ -d /arquivos/anexos ] || return 0
+          cd /arquivos/anexos
+          find . -type f ! -name '*.parcial' > /tmp/lista || return 1
+          while read -r arquivo; do
+            [ -e "/backups/anexos/$$arquivo" ] && continue
+            mkdir -p "/backups/anexos/$$(dirname "$$arquivo")" &&
+              cp "$$arquivo" /backups/anexo-parcial &&
+              mv /backups/anexo-parcial "/backups/anexos/$$arquivo" || return 1
+          done < /tmp/lista
+        }
         while true; do
           if [ -z "$$(psql -tAc 'SELECT 1 FROM users LIMIT 1')" ]; then
             echo "Sem dados para copiar, nova tentativa em 10 minutos"
             sleep 600
-          elif pg_dump -Fc -f /backups/parcial && mv /backups/parcial "/backups/dia-$$(date +%d).dump"; then
+          elif pg_dump -Fc -f /backups/parcial && mv /backups/parcial "/backups/dia-$$(date +%d).dump" && copiar_anexos; then
             echo "Backup feito"
             sleep 86400
           else
@@ -105,4 +125,5 @@ services:
 
 volumes:
   postgres_data:
+  attachments_data:
   caddy_data:

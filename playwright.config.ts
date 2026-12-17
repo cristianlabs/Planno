@@ -51,6 +51,8 @@ export default defineConfig({
             SMTP_URL: "",
             ERROR_EMAIL: "",
             CRON_SECRET: "",
+            S3_BUCKET: "",
+            ATTACHMENTS_DIR: "",
         },
     },
 });

@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { boardChanged } from "@/lib/board";
 import { clip, recordActivity } from "@/lib/card-history";
+import { saveFile } from "@/lib/attachment-files";
 import { FILE_TOO_LARGE, MAX_FILE_SIZE } from "@/lib/attachments";
 import { prisma } from "@/lib/prisma";
 
@@ -59,14 +60,14 @@ export async function POST(req: Request, { params }: Ctx) {
     if (rowId && !row)
         return Response.json({ error: "Card não encontrado" }, { status: 404 });
 
-    const data = new Uint8Array(await file.arrayBuffer());
+    const saved = await saveFile(new Uint8Array(await file.arrayBuffer()));
     const attachment = await prisma.$transaction(async (tx) => {
         const created = await tx.attachment.create({
             data: {
                 name: file.name.slice(0, 255) || "arquivo",
                 mimeType: file.type || "application/octet-stream",
                 size: file.size,
-                data,
+                ...saved,
                 workspaceId: page.workspaceId,
                 rowId,
             },

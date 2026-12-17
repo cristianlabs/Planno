@@ -20,6 +20,8 @@ export default defineConfig({
             APP_URL: "https://planno.test",
             SMTP_URL: "",
             AUTH_SECRET: "so-para-os-testes",
+            S3_BUCKET: "",
+            ATTACHMENTS_DIR: "",
         },
     },
 });

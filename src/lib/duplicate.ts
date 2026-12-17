@@ -48,12 +48,12 @@ async function copyRows(tx: Tx, databaseId: string, rows: (RowToCopy & { newOrde
     await tx.checklistItem.createMany({
         data: rows.flatMap((r) => r.checklist.map((c) => ({ rowId: ids.get(r.id)!, text: c.text, done: c.done, order: c.order }))),
     });
-    // Os arquivos são copiados dentro do banco, sem passar pelo servidor.
+    // Um arquivo do armazenamento é só citado de novo; um que está no banco é copiado lá dentro.
     const oldIds = [...ids.keys()];
     const newIds = [...ids.values()];
     await tx.$executeRaw`
-        INSERT INTO attachments (id, name, mime_type, size, data, workspace_id, row_id, created_at)
-        SELECT gen_random_uuid()::text, a.name, a.mime_type, a.size, a.data, a.workspace_id, m.new_id, now()
+        INSERT INTO attachments (id, name, mime_type, size, data, file_key, workspace_id, row_id, created_at)
+        SELECT gen_random_uuid()::text, a.name, a.mime_type, a.size, a.data, a.file_key, a.workspace_id, m.new_id, now()
         FROM attachments a
         JOIN unnest(${oldIds}::text[], ${newIds}::text[]) AS m(old_id, new_id) ON a.row_id = m.old_id
         ORDER BY a.created_at`;

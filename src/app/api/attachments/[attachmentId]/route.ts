@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { boardChanged } from "@/lib/board";
 import { clip, recordActivity } from "@/lib/card-history";
-import { isImage } from "@/lib/attachments";
+import { fileResponse } from "@/lib/attachment-files";
 import { prisma } from "@/lib/prisma";
 
 type Ctx = { params: Promise<{ attachmentId: string }> };
@@ -13,19 +13,11 @@ export async function GET(_req: Request, { params }: Ctx) {
     const { attachmentId } = await params;
     const file = await prisma.attachment.findFirst({
         where: { id: attachmentId, workspace: { members: { some: { userId: session.user.id } } } },
+        include: { file: true },
     });
     if (!file) return Response.json({ error: "Não encontrado" }, { status: 404 });
 
-    const image = isImage(file.mimeType);
-    const name = encodeURIComponent(file.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
-    return new Response(file.data, {
-        headers: {
-            "Content-Type": image ? file.mimeType : "application/octet-stream",
-            "Content-Disposition": `${image ? "inline" : "attachment"}; filename*=UTF-8''${name}`,
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, max-age=3600",
-        },
-    });
+    return fileResponse(file, "private, max-age=3600");
 }
 
 /** Só anexos de cards: um arquivo do texto pode estar em mais de uma página. */

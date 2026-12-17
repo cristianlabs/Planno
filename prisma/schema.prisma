@@ -186,7 +186,10 @@ model Attachment {
     name        String
     mimeType    String       @map("mime_type")
     size        Int
-    data        Bytes
+    /// O arquivo, quando está no banco. Vazio se está no armazenamento.
+    data        Bytes?
+    fileKey     String?      @map("file_key")
+    file        StoredFile?  @relation(fields: [fileKey], references: [key], onDelete: Restrict)
     workspaceId String       @map("workspace_id")
     workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
     rowId       String?      @map("row_id") // preenchido quando o anexo é de um card
@@ -195,7 +198,21 @@ model Attachment {
 
     @@index([workspaceId])
     @@index([rowId])
+    @@index([fileKey])
     @@map("attachments")
+}
+
+/// Arquivo guardado fora do banco. Cópias de um card usam o mesmo arquivo, que nunca muda.
+model StoredFile {
+    key         String       @id
+    /// S3 ou DISK.
+    place       String
+    /// Desde quando nenhum anexo o usa. Um mês depois, a rotina diária o apaga.
+    unusedSince DateTime?    @map("unused_since")
+    attachments Attachment[]
+    createdAt   DateTime     @default(now()) @map("created_at")
+
+    @@map("stored_files")
 }
 
 model WorkspaceMember {

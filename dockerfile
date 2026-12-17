@@ -1,7 +1,8 @@
 FROM node:22
 
 WORKDIR /app
-RUN chown node:node /app
+# /arquivos guarda os anexos. O volume criado nela herda o dono, e o app consegue escrever.
+RUN mkdir /arquivos && chown node:node /app /arquivos
 USER node
 
 COPY --chown=node:node package*.json ./
