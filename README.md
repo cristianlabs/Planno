@@ -90,6 +90,7 @@ DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = 'pessoa
 ## Desempenho
 
 - **Busca:** índices de trigramas do Postgres (extensão `pg_trgm`, disponível no Neon) cobrem títulos, campos dos cards, checklists, eventos e comentários. A comparação sem acentos é a função `planno_fold` do banco, que precisa fazer o mesmo que `fold` em `src/lib/search.ts`; um teste compara as duas. Os índices só servem a partir de 3 letras. Buscas de 2 letras olham só os quadros da própria pessoa, com uma expressão de letras equivalentes. O texto das páginas fica copiado, já sem acentos, na coluna `blocks.search_text`. Um gatilho no banco mantém essa cópia em dia, e o app não a lê.
+- **Avisos do sino:** a rotina diária `/api/cron/exclusoes` apaga os avisos lidos com mais de 30 dias e os não lidos com mais de 90. O sino só mostra os 30 mais recentes.
 - **Telas ao vivo:** as partes de uma tela aberta (texto, título, comentários, barra lateral, quadro) perguntam se algo mudou num relógio comum de 3 segundos. As perguntas do mesmo momento vão juntas num pedido só para `/api/live`, e a parte que mudou busca o conteúdo pela rota de sempre. Uma página aberta faz uns 20 pedidos por minuto, mais o sino de avisos.
 
 ## Login em duas etapas
