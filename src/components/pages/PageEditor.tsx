@@ -11,13 +11,17 @@ import { Button } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { usePagesStore } from "@/stores/pages";
 import { useWorkspaceStore } from "@/stores/workspace";
-import { TiptapEditor } from "@/components/editor/TiptapEditor";
-import { DatabasePage } from "@/components/database/DatabasePage";
+import dynamic from "next/dynamic";
 import { CommentsPanel } from "@/components/comments/CommentsPanel";
-import { CalendarView } from "@/components/calendar/CalendarView";
 import { SharePanel } from "./SharePanel";
 import { TemplateDialog } from "./TemplateDialog";
-import { VersionHistory } from "./VersionHistory";
+
+// Cada parte pesada só é baixada pela tela que a mostra: o editor de texto (Tiptap) não vai para os
+// quadros, nem o quadro para as páginas de texto. O servidor continua gerando o HTML delas.
+const TiptapEditor = dynamic(() => import("@/components/editor/TiptapEditor").then((m) => m.TiptapEditor));
+const DatabasePage = dynamic(() => import("@/components/database/DatabasePage").then((m) => m.DatabasePage));
+const CalendarView = dynamic(() => import("@/components/calendar/CalendarView").then((m) => m.CalendarView));
+const VersionHistory = dynamic(() => import("./VersionHistory").then((m) => m.VersionHistory), { ssr: false });
 import type { DatabaseData } from "@/types/database";
 
 const CHECK_EVERY = 6_000;
