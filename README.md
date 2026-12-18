@@ -135,14 +135,14 @@ O aviso usa o mesmo `SMTP_URL` dos outros e-mails, e depende de o app estar no a
 
 Uma vez por dia, a pasta `backups` recebe uma cópia do banco, em um arquivo por dia do mês (`dia-04.dump`), e os anexos novos, em `backups/anexos`. Os anexos apagados no app não são apagados dessa pasta. **Copie essa pasta para fora do servidor**: se ele for perdido, os backups vão junto.
 
-Para restaurar, o app precisa estar parado. Isto substitui os dados atuais pelos do backup:
+Para restaurar, o app precisa estar parado. Isto apaga o banco atual inteiro e põe no lugar o do backup:
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod stop app backup
 ```
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres pg_restore -U planno -d planno --clean --if-exists --single-transaction < backups/dia-04.dump
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres sh -c 'set -o pipefail; { echo "SET client_min_messages = warning; BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public;" && pg_restore --no-owner --no-privileges -f - && echo "COMMIT;"; } | psql -X -q -o /dev/null -v ON_ERROR_STOP=1 -U planno -d planno' < backups/dia-04.dump
 ```
 
 ```bash
@@ -153,6 +153,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-dep
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
-Em um servidor novo, suba o app uma vez antes de restaurar e não crie contas até terminar.
+Se o backup for de antes de uma atualização do app, o próprio app atualiza o banco ao subir, como em qualquer atualização. Se o arquivo estiver corrompido, aparece um erro e o banco fica como estava.
+
+Em um servidor novo, antes de restaurar, suba só o banco com `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d postgres`.
 
 Na Vercel, o backup do banco é o do Neon, e ele não inclui os arquivos do bucket.
