@@ -10,7 +10,16 @@ import { SELECT_COLOR_CLASSES } from "@/types/database";
 
 export const metadata = { title: "Minhas tarefas — Litto Planno" };
 
-export default async function TarefasPage() {
+/** Tarefas que cada grupo mostra de início, e quantas "Ver mais" acrescenta. */
+const PER_PAGE = 50;
+
+/** Quantas mostrar do grupo, pelo endereço (`?atrasadas=100`), para "Ver mais" funcionar sem script. */
+function shownOf(value: string | string[] | undefined) {
+  const n = Number(typeof value === "string" ? value : NaN);
+  return Number.isInteger(n) && n > PER_PAGE ? n : PER_PAGE;
+}
+
+export default async function TarefasPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
@@ -21,12 +30,23 @@ export default async function TarefasPage() {
     .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 
   const today = localDate();
+  const query = await searchParams;
   const groups = [
-    { name: "Atrasadas", tasks: tasks.filter((t) => t.due && t.due < today) },
-    { name: "Hoje", tasks: tasks.filter((t) => t.due === today) },
-    { name: "Próximas", tasks: tasks.filter((t) => t.due && t.due > today) },
-    { name: "Sem prazo", tasks: tasks.filter((t) => !t.due) },
+    { key: "atrasadas", name: "Atrasadas", tasks: tasks.filter((t) => t.due && t.due < today) },
+    { key: "hoje", name: "Hoje", tasks: tasks.filter((t) => t.due === today) },
+    { key: "proximas", name: "Próximas", tasks: tasks.filter((t) => t.due && t.due > today) },
+    { key: "sem-prazo", name: "Sem prazo", tasks: tasks.filter((t) => !t.due) },
   ].filter((group) => group.tasks.length > 0);
+
+  /** Endereço com mais tarefas do grupo, mantendo o quanto os outros já mostram. */
+  const moreHref = (key: string, shown: number) => {
+    const next = new URLSearchParams();
+    for (const g of groups) {
+      const n = g.key === key ? shown + PER_PAGE : shownOf(query[g.key]);
+      if (n > PER_PAGE) next.set(g.key, String(n));
+    }
+    return `?${next}`;
+  };
 
   return (
     <div className="mx-auto max-w-3xl px-4 sm:px-8 py-8 sm:py-12">
@@ -52,7 +72,7 @@ export default async function TarefasPage() {
             {group.name} ({group.tasks.length})
           </h2>
           <ul className="flex flex-col gap-1">
-            {group.tasks.map((task) => (
+            {group.tasks.slice(0, shownOf(query[group.key])).map((task) => (
               <li key={task.id}>
                 <Link
                   href={`/paginas/${task.page.id}?card=${task.id}`}
@@ -72,6 +92,15 @@ export default async function TarefasPage() {
               </li>
             ))}
           </ul>
+          {group.tasks.length > shownOf(query[group.key]) && (
+            <Link
+              href={moreHref(group.key, shownOf(query[group.key]))}
+              scroll={false}
+              className="mt-1 inline-block rounded-lg px-3 py-2 text-sm text-blue-600 hover:bg-neutral-100 dark:text-blue-400 dark:hover:bg-neutral-800"
+            >
+              Ver mais ({group.tasks.length - shownOf(query[group.key])} restantes)
+            </Link>
+          )}
         </section>
       ))}
     </div>

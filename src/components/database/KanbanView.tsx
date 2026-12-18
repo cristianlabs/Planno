@@ -191,7 +191,7 @@ function KanbanBoard({ db, rows, canEdit, status, onOpenCard }: KanbanViewProps 
     function renderCard(id: string) {
         const row = rowsById.get(id);
         return row && (
-            <SortableCard key={id} id={id} canEdit={canEdit} onOpen={() => onOpenCard(id)}>
+            <SortableCard key={id} id={id} canEdit={canEdit && db.complete} onOpen={() => onOpenCard(id)}>
                 <CardFace db={db} row={row} titleId={titleId} />
             </SortableCard>
         );

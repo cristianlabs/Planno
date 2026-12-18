@@ -138,6 +138,11 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
 
             <FilterBar db={db} filter={filter} canEdit={canEdit} />
 
+            {!db.complete && (
+                <p role="status" className="px-1 pt-2 text-xs text-neutral-400">
+                    Carregando todos os cards…
+                </p>
+            )}
             <div className="pt-2">
                 {activeView?.type === "KANBAN" ? (
                     <KanbanView db={db} rows={filter.rows} canEdit={canEdit} onOpenCard={openCard} />

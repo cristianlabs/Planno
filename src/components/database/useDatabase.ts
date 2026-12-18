@@ -37,6 +37,9 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const saving = useRef(0);
     const edits = useRef(0);
     const savedListeners = useRef(new Set<(fromServer: boolean) => void>());
+    /** Falso enquanto a tela só tem os primeiros cards de um quadro grande (veja boardForPage). */
+    const [complete, setComplete] = useState(!initial.partial);
+    const isComplete = useRef(complete);
     /** Os cards na tela, para aplicar as mudanças que chegam. */
     const latestRows = useRef(rows);
     useEffect(() => { latestRows.current = rows; }, [rows]);
@@ -66,9 +69,36 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         savedListeners.current.forEach((listener) => listener(true));
     }, []);
 
+    // Quadro grande: a página veio só com os primeiros cards, e o resto vem agora. Se uma edição
+    // atravessar a busca, a resposta pode estar velha: tenta de novo.
+    useEffect(() => {
+        if (isComplete.current) return;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        async function load() {
+            const before = edits.current;
+            const fresh: DatabaseData | null = await fetch(`/api/databases/${initial.id}`)
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null);
+            if (stopped) return;
+            if (fresh && saving.current === 0 && held.current === 0 && edits.current === before) {
+                applyFresh(fresh);
+                isComplete.current = true;
+                setComplete(true);
+            } else {
+                timer = setTimeout(() => void load(), fresh ? 500 : 3_000);
+            }
+        }
+        void load();
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+        };
+    }, [initial.id, applyFresh]);
+
     // Quadro ao vivo: pergunta se a versão mudou e só então recebe os cards.
     useLiveCheck(initial.id, CHECK_EVERY, async (isClosed) => {
-        if (saving.current > 0 || held.current > 0) return true;
+        if (!isComplete.current || saving.current > 0 || held.current > 0) return true;
         const changed = await ask({ kind: "board", dbId: initial.id, since: String(version.current) });
         if (changed !== true) return changed === false;
         if (isClosed() || saving.current > 0 || held.current > 0) return true;
@@ -158,6 +188,8 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         hold,
         created,
         id: initial.id,
+        /** Todos os cards já chegaram. Antes disso, arrastar fica desligado: a posição sairia errada. */
+        complete,
         people,
         properties,
         rows,

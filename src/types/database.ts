@@ -84,6 +84,8 @@ export interface DatabaseData {
     rows: DbRow[];
     views: DbView[];
     savedFilters: SavedFilter[];
+    /** Só os primeiros cards de um quadro grande: a tela busca o resto ao abrir. */
+    partial?: boolean;
 }
 
 export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {

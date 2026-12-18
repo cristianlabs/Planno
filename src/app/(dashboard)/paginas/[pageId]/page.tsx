@@ -4,9 +4,15 @@ import { notFound, redirect } from "next/navigation";
 import { FreshPage } from "@/components/pages/FreshPage";
 import { PageEditor } from "@/components/pages/PageEditor";
 import type { DatabaseData } from "@/types/database";
-import { databaseContent } from "@/lib/database-query";
+import { boardForPage } from "@/lib/database-query";
 
-export default async function PagePage({ params }: { params: Promise<{ pageId: string }> }) {
+export default async function PagePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ pageId: string }>;
+  searchParams: Promise<{ card?: string | string[] }>;
+}) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
@@ -16,7 +22,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
     where: { id: pageId },
     include: {
       workspace: { include: { members: { where: { userId: session.user.id } } } },
-      database: { select: { id: true, pageId: true, ...databaseContent } },
+      database: { select: { id: true } },
       favorites: { where: { userId: session.user.id } },
       blocks: { where: { type: "TEXT" }, orderBy: { order: "asc" }, take: 1 },
       _count: { select: { calendarEvents: true } },
@@ -26,6 +32,8 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
   if (!page || !page.workspace.members[0]) notFound();
 
   const member = page.workspace.members[0];
+  const { card } = await searchParams;
+  const database = page.database ? await boardForPage(page.database.id, typeof card === "string" ? card : null) : null;
   const canEdit = member.role !== "GUEST";
 
   // Load all workspace members for @mention autocomplete
@@ -55,7 +63,7 @@ export default async function PagePage({ params }: { params: Promise<{ pageId: s
         initialContent={(page.blocks[0]?.content as object) ?? null}
         contentVersion={page.blocks[0]?.updatedAt.toISOString() ?? null}
         editorId={renderId}
-        database={page.database as DatabaseData | null}
+        database={database as DatabaseData | null}
         currentUserId={session.user.id}
         workspaceId={page.workspaceId}
         workspaceMembers={allMembers.map((m) => ({ user: m.user }))}
