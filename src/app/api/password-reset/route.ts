@@ -58,7 +58,7 @@ export async function PUT(req: Request) {
         // Quem abriu sessão com a senha antiga, talvez sem a pessoa saber, é desconectado.
         const user = await tx.user.update({
             where: { id: reset.userId },
-            data: { password, sessionVersion: { increment: 1 } },
+            data: { password, sessions: { deleteMany: {} } },
         });
         // Os aparelhos com notificações também saem: um deles pode ser de quem tinha a senha.
         await tx.pushSubscription.deleteMany({ where: { userId: reset.userId } });

@@ -44,8 +44,6 @@ model User {
     /// Cor do círculo com a inicial, quando não há foto. Um dos nomes de AVATAR_COLORS.
     avatarColor String? @map("avatar_color")
     bio       String?
-    /// Muda quando a senha muda: sessões abertas antes disso deixam de valer.
-    sessionVersion Int @default(0) @map("session_version")
     /// A pessoa aceita o resumo semanal por e-mail. Desliga no Perfil, valendo para todos os workspaces.
     weeklyDigest Boolean @default(true) @map("weekly_digest")
     createdAt DateTime @default(now()) @map("created_at")
@@ -65,6 +63,7 @@ model User {
     cardActivities   CardActivity[]
     pageVersions     PageVersion[]
     pushSubscriptions PushSubscription[]
+    sessions         Session[]
 
     @@map("users")
 }
@@ -76,6 +75,9 @@ model PushSubscription {
     user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     /// Endereço do aparelho no serviço de notificações do navegador (Google, Apple, Mozilla ou Microsoft).
     endpoint  String   @unique
+    /// Sessão em que as notificações foram ligadas. Quando ela acaba, o aparelho para de receber.
+    sessionId String?  @map("session_id")
+    session   Session? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
     /// Chaves do aparelho, com que cada aviso é cifrado.
     p256dh    String
     auth      String
@@ -84,7 +86,24 @@ model PushSubscription {
     updatedAt DateTime @updatedAt @map("updated_at")
 
     @@index([userId])
+    @@index([sessionId])
     @@map("push_subscriptions")
+}
+
+/// Uma entrada da pessoa em um aparelho. O cookie só vale enquanto ela existe: sair a apaga.
+model Session {
+    id         String   @id
+    userId     String   @map("user_id")
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    createdAt  DateTime @default(now()) @map("created_at")
+    /// Último uso, atualizado no máximo uma vez por hora. Sem uso por 30 dias, a sessão acaba.
+    lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+    pushSubscriptions PushSubscription[]
+
+    @@index([userId])
+    @@index([lastSeenAt])
+    @@map("sessions")
 }
 
 /// Login em duas etapas: além da senha, um código do aplicativo autenticador.

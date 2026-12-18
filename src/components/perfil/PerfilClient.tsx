@@ -7,6 +7,7 @@ import { signOut, useSession } from "next-auth/react";
 import { AVATAR_COLORS, avatarColorClass, type AvatarColor } from "@/components/ui/Avatar";
 import { DeleteAccountCard } from "./DeleteAccountCard";
 import { PushCard } from "./PushCard";
+import { SessionsCard } from "./SessionsCard";
 import { TwoFactorCard } from "./TwoFactorCard";
 import { passwordSchema } from "@/lib/validations/auth";
 
@@ -377,6 +378,7 @@ export function PerfilClient({ user, twoFactor, workspaces, pageCount }: Props) 
                         </button>
                     </div>
                 </div>
+                <SessionsCard userId={user.id} />
                 <DeleteAccountCard userId={user.id} twoFactor={twoFactorOn} owned={workspaces.filter((w) => w.role === "OWNER")} />
             </div>
         </div>

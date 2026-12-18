@@ -30,7 +30,8 @@ export async function POST(req: Request) {
     const { endpoint, keys, replaces } = body.data;
 
     if (replaces && replaces !== endpoint) await prisma.pushSubscription.deleteMany({ where: { endpoint: replaces, userId } });
-    const data = { userId, p256dh: keys.p256dh, auth: keys.auth, updatedAt: new Date() };
+    // Ligadas à sessão deste aparelho: quando ela acaba, as notificações param de chegar aqui.
+    const data = { userId, sessionId: session.sessionId ?? null, p256dh: keys.p256dh, auth: keys.auth, updatedAt: new Date() };
     await prisma.pushSubscription.upsert({ where: { endpoint }, create: { endpoint, ...data }, update: data });
 
     const extra = await prisma.pushSubscription.findMany({ where: { userId }, orderBy: { updatedAt: "desc" }, skip: MAX_DEVICES, select: { id: true } });

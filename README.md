@@ -70,6 +70,16 @@ Para ver o que está acontecendo:
 docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f app
 ```
 
+## Sessões
+
+Cada entrada fica registrada no banco. Sair, trocar a senha ou usar "Sair dos outros aparelhos" (Perfil, aba Segurança) apaga o registro, e o cookie daquele aparelho deixa de valer na hora, mesmo que alguém tenha guardado uma cópia. Uma sessão sem uso por 30 dias também acaba, e a rotina diária `/api/cron/exclusoes` apaga o registro dela. As notificações no celular são ligadas à sessão: quando ela acaba, o aparelho para de recebê-las.
+
+Para desconectar alguém de todos os aparelhos pelo banco (no Neon, pelo SQL Editor):
+
+```sql
+DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = 'pessoa@exemplo.com');
+```
+
 ## Login em duas etapas
 
 Cada pessoa liga o seu em Perfil, na aba Segurança. O login passa a pedir também um código do aplicativo autenticador do celular, e os códigos de recuperação servem para quem perde o aparelho.

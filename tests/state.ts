@@ -1,6 +1,7 @@
 /** Estado que os mocks de setup.ts leem: quem está logado, e-mails enviados e tarefas do after(). */
 export interface TestSession {
     user: { id: string; email: string; name: string };
+    sessionId?: string;
 }
 
 export interface SentMail {

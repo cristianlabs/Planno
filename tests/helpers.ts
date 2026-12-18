@@ -58,8 +58,8 @@ export async function makeBoard(workspaceId: string, user: User, cards = 0) {
     return { page, db, title, status, rows };
 }
 
-export function loginAs(user: User | null) {
-    state.session = user ? { user: { id: user.id, email: user.email, name: user.name } } : null;
+export function loginAs(user: User | null, sessionId?: string) {
+    state.session = user ? { user: { id: user.id, email: user.email, name: user.name }, ...(sessionId && { sessionId }) } : null;
 }
 
 /** Chama o handler de uma rota como o Next chamaria e devolve o status e o JSON. */

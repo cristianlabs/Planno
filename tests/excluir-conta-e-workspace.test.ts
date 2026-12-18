@@ -202,6 +202,6 @@ describe("excluir o workspace", () => {
         expect((await cron.GET(new Request("http://localhost"))).status).toBe(401);
         expect(await exists(ana.workspace.id)).toBe(true);
         const res = await cron.GET(new Request("http://localhost", { headers: { authorization: "Bearer segredo" } }));
-        expect(await res.json()).toEqual({ deleted: 1, failed: 0 });
+        expect(await res.json()).toEqual({ deleted: 1, failed: 0, sessions: 0 });
     });
 });

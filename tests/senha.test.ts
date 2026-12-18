@@ -35,6 +35,7 @@ describe("esqueci minha senha", () => {
     });
 
     it("troca a senha uma vez, derruba as sessões abertas e libera o bloqueio de login", async () => {
+        await prisma.session.create({ data: { id: "aberta", userId: ana.user.id } });
         await prisma.loginAttempt.create({ data: { key: `${ana.user.email}|1.2.3.4`, count: 10, expiresAt: new Date(Date.now() + 60_000) } });
         await requestLink(ana.user.email);
         const token = tokenFrom(mails()[0].text);
@@ -43,7 +44,7 @@ describe("esqueci minha senha", () => {
         expect(res.status).toBe(200);
         const user = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
         expect(await bcrypt.compare(NEW_PASSWORD, user.password)).toBe(true);
-        expect(user.sessionVersion).toBe(1);
+        expect(await prisma.session.count({ where: { userId: ana.user.id } })).toBe(0);
         expect(await prisma.loginAttempt.count()).toBe(0);
 
         const again = await call(reset.PUT, { method: "PUT", body: { token, password: "OutraSenha77" } });
@@ -51,13 +52,15 @@ describe("esqueci minha senha", () => {
     });
 
     it("link vencido ou inventado não troca nada", async () => {
+        await prisma.session.create({ data: { id: "aberta", userId: ana.user.id } });
         await requestLink(ana.user.email);
         const token = tokenFrom(mails()[0].text);
         await prisma.passwordReset.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
         expect((await call(reset.PUT, { method: "PUT", body: { token, password: NEW_PASSWORD } })).status).toBe(400);
         expect((await call(reset.PUT, { method: "PUT", body: { token: "inventado", password: NEW_PASSWORD } })).status).toBe(400);
         const user = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
-        expect(user.sessionVersion).toBe(0);
+        expect(await bcrypt.compare(NEW_PASSWORD, user.password)).toBe(false);
+        expect(await prisma.session.count({ where: { userId: ana.user.id } })).toBe(1);
     });
 
     it("exige senha forte também aqui", async () => {

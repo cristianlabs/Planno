@@ -6,5 +6,7 @@ declare module "next-auth" {
             id: string;
             avatarColor: string | null;
         } & DefaultSession["user"];
+        /** Sessão deste aparelho, para encerrar as outras e ligar as notificações a ela. */
+        sessionId?: string;
     }
 }
