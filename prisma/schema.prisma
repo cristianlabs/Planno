@@ -445,11 +445,17 @@ model DatabaseRow {
     attachments Attachment[]
     checklist  ChecklistItem[]
     activities CardActivity[]
+    /// Versão do quadro em que o card mudou pela última vez, para mandar às telas abertas só o que mudou.
+    /// Os gatilhos da migration mudancas_do_quadro e o boardChanged cuidam disso; o app não grava.
+    changedVersion Int     @default(0) @map("changed_version")
+    /// Mudou e ainda não recebeu a versão (veja changedVersion).
+    changedPending Boolean @default(false) @map("changed_pending")
     createdAt  DateTime        @default(now()) @map("created_at")
     updatedAt  DateTime        @updatedAt @map("updated_at")
 
     @@index([databaseId, order])
     @@index([repeatOfId])
+    @@index([databaseId, changedVersion], map: "database_rows_changed_idx")
     @@map("database_rows")
 }
 

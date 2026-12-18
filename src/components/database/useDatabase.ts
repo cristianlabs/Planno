@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChecklistItem, DatabaseData, DbProperty, DbRow, DbView, FilterCriteria, Person, PropertyConfig, PropertyType, SavedFilter, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
 import { ask, useLiveCheck } from "@/components/useLiveCheck";
 import { applyOptionChange } from "@/lib/options";
+import { type BoardChanges, withChanges } from "@/lib/board-changes";
 import type { ImportTarget } from "@/lib/import-cards";
 import type { CardRepeat } from "@/lib/card-repeat";
 import type { RepeatResult } from "@/lib/repeat-card";
@@ -36,6 +37,9 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const saving = useRef(0);
     const edits = useRef(0);
     const savedListeners = useRef(new Set<(fromServer: boolean) => void>());
+    /** Os cards na tela, para aplicar as mudanças que chegam. */
+    const latestRows = useRef(rows);
+    useEffect(() => { latestRows.current = rows; }, [rows]);
 
     /**
      * Avisa `listener` toda vez que uma mudança chega ao servidor ou, com `fromServer`, vem dele.
@@ -69,12 +73,24 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         if (changed !== true) return changed === false;
         if (isClosed() || saving.current > 0 || held.current > 0) return true;
         const before = edits.current;
-        const res = await fetch(`/api/databases/${initial.id}?since=${version.current}`).catch(() => null);
+        const res = await fetch(`/api/databases/${initial.id}?since=${version.current}&changes=1`).catch(() => null);
         if (res?.status === 204) return true;
-        const fresh: DatabaseData | null = res?.ok ? await res.json().catch(() => null) : null;
+        const fresh: DatabaseData | BoardChanges | null = res?.ok ? await res.json().catch(() => null) : null;
         if (!fresh) return false;
         // Se uma edição ou um arraste começou enquanto buscava, a resposta já pode estar velha.
-        if (!isClosed() && edits.current === before && held.current === 0) applyFresh(fresh);
+        if (isClosed() || edits.current !== before || held.current > 0) return true;
+        if (!("changed" in fresh)) {
+            applyFresh(fresh);
+            return true;
+        }
+        const merged = withChanges(latestRows.current, fresh);
+        // Um card apagado de vez não vem nas mudanças: se a conta não fecha, busca o quadro inteiro.
+        if (merged.length !== fresh.total) {
+            await reload();
+            return true;
+        }
+        const { changed: _c, removed: _r, total: _t, ...rest } = fresh;
+        applyFresh({ ...rest, id: initial.id, pageId: initial.pageId, rows: merged });
         return true;
     });
 

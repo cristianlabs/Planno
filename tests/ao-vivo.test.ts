@@ -14,6 +14,8 @@ import * as comments from "@/app/api/pages/[pageId]/comments/route";
 import * as comment from "@/app/api/comments/[commentId]/route";
 import * as attachments from "@/app/api/pages/[pageId]/attachments/route";
 import * as attachment from "@/app/api/attachments/[attachmentId]/route";
+import { boardChanged } from "@/lib/board";
+import { type BoardChanges, withChanges } from "@/lib/board-changes";
 import { prisma } from "@/lib/prisma";
 import { addMember, call, loginAs, makeBoard, makeUser } from "./helpers";
 
@@ -130,6 +132,23 @@ describe("toda mudança no quadro sobe a versão", () => {
         "adicionar uma visão": () => call(views.POST, { params: { dbId }, body: { type: "CALENDAR" } }),
     };
 
+    // A tela que pede só as mudanças chega ao mesmo quadro que buscaria inteiro.
+    it.each(Object.entries(changes))("só as mudanças: %s", async (_name, change) => {
+        // Os cards criados direto no banco ainda não têm versão: uma mudança qualquer dá a eles.
+        await boardChanged(prisma, dbId);
+        const old = (await ask()).json;
+        await change();
+        const partial = await call(database.GET, { method: "GET", params: { dbId }, url: `http://localhost/api?since=${old.version}&changes=1` });
+        const full = (await ask()).json;
+        expect(partial.status).toBe(200);
+        expect("changed" in partial.json).toBe(true);
+        const changes = partial.json as BoardChanges;
+        const { changed: _c, removed: _r, total, ...rest } = changes;
+        expect({ ...full, ...rest, rows: withChanges(old.rows, changes) }).toEqual(full);
+        expect(total).toBe(full.rows.length);
+        expect(changes.changed.length).toBeLessThanOrEqual(2);
+    });
+
     it.each(Object.entries(changes))("%s", async (_name, change) => {
         const before = await version();
         const res = await change();
@@ -152,4 +171,51 @@ it("um pedido recusado não sobe a versão", async () => {
     expect((await sendComment(rowId)).status).toBe(403);
     expect((await call(row.DELETE, { method: "DELETE", params: { dbId, rowId } })).status).toBe(403);
     expect(await version()).toBe(0);
+});
+
+describe("só as mudanças do quadro", () => {
+    const changesSince = async (since: number) =>
+        (await call(database.GET, { method: "GET", params: { dbId }, url: `http://localhost/api?since=${since}&changes=1` })).json;
+
+    beforeEach(async () => {
+        await boardChanged(prisma, dbId);
+    });
+
+    it("um card gravado depois de a versão subir ainda vem nas mudanças", async () => {
+        const start = await version();
+        await prisma.$transaction(async (tx) => {
+            await boardChanged(tx, dbId);
+            await tx.databaseValue.updateMany({ where: { rowId, propertyId: board.title.id }, data: { value: "Depois" } });
+        });
+        const first = await changesSince(start);
+        expect(first.changed.map((r: { id: string }) => r.id)).toEqual([rowId]);
+        // Continua vindo até a próxima mudança dar uma versão a ele, e então para.
+        await setTitle("De novo");
+        expect((await changesSince(first.version)).changed.map((r: { id: string }) => r.id)).toEqual([rowId]);
+        await call(views.POST, { params: { dbId }, body: { type: "CALENDAR" } });
+        expect((await changesSince(await version() - 1)).changed).toEqual([]);
+    });
+
+    it("conta os cards, para a tela notar um card apagado de vez", async () => {
+        const start = await version();
+        await prisma.databaseRow.delete({ where: { id: board.rows[2].id } });
+        await setTitle("Outro");
+        const changes = await changesSince(start);
+        expect(changes.total).toBe(2);
+        expect(changes.removed).toEqual([]);
+    });
+
+    it("tela antiga, versão inválida ou mudanças demais recebem o quadro inteiro", async () => {
+        const start = await version();
+        await setTitle("Mudou");
+        const old = await call(database.GET, { method: "GET", params: { dbId }, url: `http://localhost/api?since=${start}` });
+        expect(old.json.rows).toHaveLength(3);
+        expect((await changesSince(-1)).rows).toHaveLength(3);
+
+        await prisma.databaseRow.createMany({ data: Array.from({ length: 300 }, (_, i) => ({ databaseId: dbId, order: 10 + i })) });
+        await boardChanged(prisma, dbId);
+        const many = await changesSince(start);
+        expect(many.changed).toBeUndefined();
+        expect(many.rows).toHaveLength(303);
+    });
 });
