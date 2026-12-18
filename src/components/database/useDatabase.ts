@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { ChecklistItem, DatabaseData, DbProperty, DbRow, DbView, FilterCriteria, Person, PropertyConfig, PropertyType, SavedFilter, SelectOption } from "@/types/database";
 import { SELECT_COLORS } from "@/types/database";
-import { useLiveCheck } from "@/components/useLiveCheck";
+import { ask, useLiveCheck } from "@/components/useLiveCheck";
 import { applyOptionChange } from "@/lib/options";
 import type { ImportTarget } from "@/lib/import-cards";
 import type { CardRepeat } from "@/lib/card-repeat";
@@ -65,6 +65,9 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     // Quadro ao vivo: pergunta se a versão mudou e só então recebe os cards.
     useLiveCheck(initial.id, CHECK_EVERY, async (isClosed) => {
         if (saving.current > 0 || held.current > 0) return true;
+        const changed = await ask({ kind: "board", dbId: initial.id, since: String(version.current) });
+        if (changed !== true) return changed === false;
+        if (isClosed() || saving.current > 0 || held.current > 0) return true;
         const before = edits.current;
         const res = await fetch(`/api/databases/${initial.id}?since=${version.current}`).catch(() => null);
         if (res?.status === 204) return true;

@@ -1,6 +1,6 @@
-import {createHash} from "node:crypto";
 import {readBody} from "@/lib/api";
 import {auth} from "@/lib/auth";
+import {workspacePages} from "@/lib/live";
 import {prisma} from "@/lib/prisma";
 import {createPageSchema} from "@/lib/validations/page";
 
@@ -25,13 +25,7 @@ export async function GET(req: Request) {
     if(!member){
         return Response.json({error:"Acesso negado"},{status: 401});
     }
-    const pages = await prisma.page.findMany({
-        where:{workspaceId},
-        select:{id:true, title:true, icon:true, favorites:{where:{userId: session.user.id}}, archived:true, deleted:true, parentId:true, createdAt:true, updatedAt:true,_count:{select:{children:true, blocks:true}}},
-        orderBy:{createdAt:"desc"},
-    });
-    const list = pages.map(({favorites, ...page}) => ({...page, favorite: favorites.length > 0}));
-    const version = createHash("sha256").update(JSON.stringify(list)).digest("base64url");
+    const {list, version} = await workspacePages(workspaceId, session.user.id);
     if(searchParams.get("since") === version) return new Response(null, {status: 204});
     return Response.json(list, {headers: {"X-List-Version": version}});
 }

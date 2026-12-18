@@ -3,6 +3,7 @@ import type { EditorNode } from "@/lib/markdown";
 import { withoutOutsideImages } from "@/lib/page-images";
 import type { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
+import { contentChanged, contentState } from "@/lib/live";
 import { recordVersion } from "@/lib/page-versions";
 import { prisma } from "@/lib/prisma";
 import { saveContentSchema } from "@/lib/validations/page";
@@ -34,11 +35,8 @@ export async function GET(req: Request, {params}: Ctx){
     const text = {where:{pageId, type:"TEXT"}, orderBy:{order:"asc"}} as const;
     const query = new URL(req.url).searchParams;
     const since = query.get("since");
-    if(since !== null){
-        const now = await prisma.block.findFirst({...text, select:{updatedAt: true, editorId: true}});
-        const same = since === (now?.updatedAt.toISOString() ?? "");
-        const own = !!now?.editorId && now.editorId === query.get("editorId");
-        if(same || own) return new Response(null, {status: 204});
+    if(since !== null && !contentChanged(await contentState(pageId), since, query.get("editorId"))){
+        return new Response(null, {status: 204});
     }
 
     const block = await prisma.block.findFirst(text);

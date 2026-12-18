@@ -1,28 +1,35 @@
 import { auth } from "@/lib/auth";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 
+/** Telas abertas sem entrar. */
 const PUBLIC_PATHS = [
-    "/login", "/cadastro", "/convite", "/recuperar-senha", "/redefinir-senha", "/api/users", "/api/auth", "/api/password-reset",
-    // O resumo semanal confere o CRON_SECRET na própria rota.
-    "/api/cron",
+    "/login", "/cadastro", "/convite", "/recuperar-senha", "/redefinir-senha",
     // Páginas publicadas: o código do link é a permissão.
-    "/p/", "/api/public/",
+    "/p/",
 ];
 
-export default auth((req) => {
+const screens = auth((req) => {
     const { pathname } = req.nextUrl;
     const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
     const isAuthed = !!req.auth?.user;
 
-    if (!isPublic && !isAuthed) {
-        // A tela que consulta a API recebe um erro que entende, e não a página de login.
-        if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-        return NextResponse.redirect(new URL("/login", req.url));
-    }
+    if (!isPublic && !isAuthed) return NextResponse.redirect(new URL("/login", req.url));
     if (isAuthed && (pathname === "/login" || pathname === "/cadastro")) {
         return NextResponse.redirect(new URL("/inicio", req.url));
     }
+    return withPolicy(req);
+});
 
+/**
+ * Pedidos à API não passam pela conferência de sessão aqui: cada rota já confere a sua (um teste
+ * garante), e conferir duas vezes dobraria as idas ao banco das telas que se atualizam sozinhas.
+ */
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+    if (req.nextUrl.pathname.startsWith("/api/")) return withPolicy(req);
+    return screens(req, event as never);
+}
+
+function withPolicy(req: NextRequest) {
     // Um código novo a cada pedido: o Next marca com ele os próprios scripts, e o navegador recusa
     // qualquer outro, como um script que alguém conseguisse enfiar numa página.
     const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -33,7 +40,7 @@ export default auth((req) => {
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("Content-Security-Policy", policy);
     return response;
-});
+}
 
 /**
  * De onde a página pode carregar cada coisa. Scripts, só os do Planno marcados com o código do pedido.

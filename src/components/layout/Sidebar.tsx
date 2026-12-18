@@ -27,10 +27,10 @@ import { SidebarPageTree } from "./SidebarPageTree";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { usePagesStore } from "@/stores/pages";
 import { pausePush } from "@/lib/push-client";
-import { useLiveCheck } from "@/components/useLiveCheck";
+import { ask, useLiveCheck } from "@/components/useLiveCheck";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 
-const CHECK_EVERY = 10_000;
+const CHECK_EVERY = 12_000;
 /** Depois de uma mudança feita nesta tela, dá tempo de ela chegar ao servidor antes de buscar a lista. */
 const SETTLE = 2_000;
 
@@ -101,6 +101,9 @@ export function Sidebar() {
     // outras pessoas. Favoritos e Lixeira leem a mesma lista e acompanham.
     useLiveCheck(workspace?.id ?? "", CHECK_EVERY, async (isClosed) => {
         if (!workspace || listVersion.current === null || Date.now() - lastChange.current < SETTLE) return true;
+        const changed = await ask({ kind: "pages", workspaceId: workspace.id, since: listVersion.current });
+        if (changed !== true) return changed === false;
+        if (isClosed() || listVersion.current === null || Date.now() - lastChange.current < SETTLE) return true;
         const before = usePagesStore.getState().pages;
         const query = new URLSearchParams({ workspaceId: workspace.id, since: listVersion.current });
         const res = await fetch(`/api/pages?${query}`).catch(() => null);

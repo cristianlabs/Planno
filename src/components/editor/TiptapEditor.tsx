@@ -18,7 +18,7 @@ import { createRoot } from "react-dom/client";
 import { attachmentUrl, isImage, uploadFile, type AttachmentInfo } from "@/lib/attachments";
 import { replaceChanged } from "@/lib/live-text";
 import { Button } from "@/components/ui/Button";
-import { useLiveCheck } from "@/components/useLiveCheck";
+import { ask, useLiveCheck } from "@/components/useLiveCheck";
 import { usePagesStore } from "@/stores/pages";
 import { Callout } from "./extensions/Callout";
 import { Toggle, ToggleSummary } from "./extensions/Toggle";
@@ -321,6 +321,9 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
   useLiveCheck(pageId, CHECK_EVERY, async (isClosed) => {
     const busy = () => !editor || editor.isDestroyed || editor.view.composing || saving.current || pending.current !== null;
     if (busy()) return true;
+    const changed = await ask({ kind: "content", pageId, since: version.current ?? "", editorId });
+    if (changed !== true) return changed === false;
+    if (isClosed() || busy()) return true;
     const before = edits.current;
     const query = new URLSearchParams({ since: version.current ?? "", editorId });
     const res = await fetch(`/api/pages/${pageId}/content?${query}`).catch(() => null);

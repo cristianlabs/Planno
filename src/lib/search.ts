@@ -16,15 +16,31 @@ export interface SearchResult {
     snippet?: { before: string; match: string; after: string };
 }
 
-const accented = Array.from({ length: 64 }, (_, i) => String.fromCharCode(0xc0 + i)).filter((c) => c.normalize("NFD").length > 1);
-
-/** Letras com acento e, na mesma posição, as letras sem acento. Também usadas na consulta ao banco. */
-export const ACCENTED = accented.join("");
-export const PLAIN = accented.map((c) => c.normalize("NFD")[0]).join("");
-
-/** Ignora acentos e maiúsculas, sem mudar a posição das letras. */
+/**
+ * Ignora acentos e maiúsculas, sem mudar a posição das letras. A função planno_fold do banco (migration
+ * indices_da_busca) faz o mesmo, e os índices da busca dependem dela: se uma mudar, a outra muda junto.
+ */
 export function fold(text: string) {
     return text.replace(/[À-ÿ]/g, (c) => c.normalize("NFD")[0]).toLowerCase();
+}
+
+/** Letras acentuadas que `fold` troca pela letra sem acento. */
+const ACCENTED = Array.from({ length: 0x40 }, (_, i) => String.fromCharCode(0xc0 + i));
+
+/**
+ * Expressão regular do Postgres que acha `query` (já passada por `fold`) com qualquer acento e
+ * maiúscula, inclusive com o acento guardado como sinal à parte. É a comparação das buscas curtas
+ * demais para os índices. Nunca acha menos que `fold`; a mais, só em raros acentos de outras línguas.
+ */
+export function roughPattern(query: string) {
+    const escape = (c: string) => (/[\\\]\[^$.|?*+(){}-]/.test(c) ? `\\${c}` : c);
+    return [...query]
+        .map((c) => {
+            const variants = new Set([c, c.toUpperCase(), ...ACCENTED.filter((a) => fold(a) === c)]);
+            const chars = [...variants].filter((v) => v.length === 1).map(escape).join("");
+            return `[${chars}][\\u0300-\\u036f]*`;
+        })
+        .join("");
 }
 
 /** `query` já deve ter passado por `fold`. */

@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { boardChanged } from "@/lib/board";
-import { commentsVersion } from "@/lib/comments-version";
+import { commentsState } from "@/lib/live";
 import { prisma } from "@/lib/prisma";
 import { pushLater } from "@/lib/push";
 import { z } from "zod";
@@ -43,10 +43,7 @@ export async function GET(req: Request, { params }: Ctx) {
     const rowId = query.get("rowId");
     const where = { pageId, rowId, ...(rowId && { row: { deletedAt: null } }) };
     const since = query.get("since");
-    if (since !== null) {
-        const now = await prisma.comment.aggregate({ where, _count: true, _max: { createdAt: true } });
-        if (since === commentsVersion(now._count, now._max.createdAt)) return new Response(null, { status: 204 });
-    }
+    if (since !== null && since === (await commentsState(pageId, rowId))) return new Response(null, { status: 204 });
 
     const comments = await prisma.comment.findMany({
         where,

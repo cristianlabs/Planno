@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as search from "@/app/api/search/route";
 import { prisma } from "@/lib/prisma";
-import type { SearchResult } from "@/lib/search";
+import { fold, type SearchResult } from "@/lib/search";
 import { addMember, call, loginAs, makeBoard, makePage, makeUser } from "./helpers";
 
 describe("busca", () => {
@@ -146,5 +146,42 @@ describe("busca", () => {
         await prisma.checklistItem.create({ data: { rowId: mine.rows[0].id, text: "segredo da lixeira" } });
         await prisma.page.update({ where: { id: mine.page.id }, data: { deleted: true } });
         expect(await find("segredo")).toEqual([]);
+    });
+
+    it("acha o texto do corpo da página, também depois de editar, e trata % e _ como letras", async () => {
+        const page = await makePage(ana.workspace.id, ana.user, "Sem pista no título");
+        const doc = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+        const block = await prisma.block.create({ data: { pageId: page.id, type: "TEXT", content: doc("Orçamento da OBRA com 10% de desconto") } });
+        expect((await find("orcamento da obra")).map((r) => r.title)).toEqual(["Sem pista no título"]);
+        expect((await find("10% de")).map((r) => r.title)).toEqual(["Sem pista no título"]);
+        expect(await find("10_de")).toEqual([]);
+
+        await prisma.block.update({ where: { id: block.id }, data: { content: doc("Cronograma novo") } });
+        expect(await find("orcamento")).toEqual([]);
+        expect((await find("cronograma")).map((r) => r.title)).toEqual(["Sem pista no título"]);
+        // A cópia do texto para a busca fica só no banco.
+        expect(await prisma.block.findUniqueOrThrow({ where: { id: block.id } })).not.toHaveProperty("searchText");
+    });
+
+    it("o banco ignora acentos e maiúsculas exatamente como o app", async () => {
+        // Menos o İ turco, que já era diferente: o JavaScript o transforma em duas letras.
+        const letters = Array.from({ length: 0x250 - 0x20 }, (_, i) => String.fromCharCode(0x20 + i)).filter((c) => c !== "İ").join("") + " Ação É ÇÃO ñ Ü";
+        const [{ folded }] = await prisma.$queryRaw<{ folded: string }[]>`SELECT planno_fold(${letters}) AS folded`;
+        expect(folded).toBe(fold(letters));
+    });
+
+    it("com 2 letras, também ignora acentos e maiúsculas, mesmo com o acento guardado à parte", async () => {
+        const board = await makeBoard(ana.workspace.id, ana.user, 3);
+        const titles = ["Reunião do RH", "Ação de TI", "Cão".normalize("NFD")];
+        for (const [i, row] of board.rows.entries())
+            await prisma.databaseValue.updateMany({ where: { rowId: row.id, propertyId: board.title.id }, data: { value: titles[i] } });
+        await prisma.checklistItem.create({ data: { rowId: board.rows[0].id, text: "Ligar pro Zé" } });
+
+        const cards = async (q: string) => (await find(q)).filter((r) => r.kind === "card").map((r) => r.title).sort();
+        expect(await cards("rh")).toEqual(["Reunião do RH"]);
+        expect(await cards("ti")).toEqual(["Ação de TI"]);
+        expect(await cards("ÇA")).toEqual(["Ação de TI", "Cão".normalize("NFD")].sort());
+        expect(await cards("ze")).toEqual(["Reunião do RH"]);
+        expect(await cards("[a")).toEqual([]);
     });
 });

@@ -7,12 +7,12 @@ import { clsx } from "clsx";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
-import { useLiveCheck } from "@/components/useLiveCheck";
+import { ask, useLiveCheck } from "@/components/useLiveCheck";
 import { useLiveList } from "@/components/useLiveList";
 import { commentsVersion } from "@/lib/comments-version";
 
 /** Nos comentários da página. Os de um card acompanham o quadro, que avisa quando buscar de novo. */
-const CHECK_EVERY = 5_000;
+const CHECK_EVERY = 6_000;
 
 interface Member {
     id: string;
@@ -48,9 +48,9 @@ export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canMod
 
     useLiveCheck(url, CHECK_EVERY, async (isClosed) => {
         if (rowId || !comments) return true;
-        const res = await fetch(`${url}?since=${commentsVersion(comments.length, comments.at(-1)?.createdAt)}`).catch(() => null);
-        if (res?.status === 200 && !isClosed()) setChanges((n) => n + 1);
-        return res?.ok ?? false;
+        const changed = await ask({ kind: "comments", pageId, since: commentsVersion(comments.length, comments.at(-1)?.createdAt) });
+        if (changed && !isClosed()) setChanges((n) => n + 1);
+        return changed !== null;
     });
     const [error, setError] = useState("");
 

@@ -4,7 +4,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { Star, Trash2, Archive, MoreHorizontal, Database, Download, CalendarDays, Copy, Printer, History, LayoutTemplate } from "lucide-react";
 import { setEditableText } from "@/lib/editable-text";
 import { fileName } from "@/lib/export";
-import { useLiveCheck } from "@/components/useLiveCheck";
+import { ask, useLiveCheck } from "@/components/useLiveCheck";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -20,7 +20,7 @@ import { TemplateDialog } from "./TemplateDialog";
 import { VersionHistory } from "./VersionHistory";
 import type { DatabaseData } from "@/types/database";
 
-const CHECK_EVERY = 5_000;
+const CHECK_EVERY = 6_000;
 
 interface WorkspaceMember {
     user: { id: string; name: string; avatarColor: string | null };
@@ -134,6 +134,9 @@ export function PageEditor({ page: initialPage, canEdit, role, initialContent, c
     useLiveCheck(page.id, CHECK_EVERY, async (isClosed) => {
         const busy = () => pendingTitle.current !== null || patching.current > 0;
         if (busy()) return true;
+        const changed = await ask({ kind: "header", pageId: page.id, ...known.current });
+        if (changed !== true) return changed === false;
+        if (isClosed() || busy()) return true;
         const before = edits.current;
         const res = await fetch(`/api/pages/${page.id}/header`).catch(() => null);
         const fresh: { title: string; icon: string | null } | null = res?.ok ? await res.json().catch(() => null) : null;

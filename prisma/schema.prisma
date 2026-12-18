@@ -540,6 +540,9 @@ model Block {
 
     /// Editor aberto que fez o último salvamento, para detectar edição simultânea.
     editorId String? @map("editor_id")
+    /// Texto da página sem acentos, para a busca. Um gatilho no banco preenche (veja a migration
+    /// indices_da_busca), e src/lib/prisma.ts o deixa de fora das leituras.
+    searchText String? @map("search_text")
 
     pageId String @map("page_id")
     page   Page   @relation(fields: [pageId], references: [id], onDelete: Cascade)

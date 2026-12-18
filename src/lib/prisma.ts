@@ -10,7 +10,10 @@ function createClient() {
     return new PrismaClient({
         adapter,
         log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-    })
+        // Cópia do texto da página só para a busca, preenchida pelo banco: não precisa ir para o app.
+        omit: { block: { searchText: true } },
+        // Os tipos com `omit` não batem com os das transações; para o resto do app, é o cliente de sempre.
+    }) as unknown as PrismaClient
 }
 
 export const prisma = globalForPrisma.prisma ?? createClient();

@@ -85,6 +85,12 @@ DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = 'pessoa
 - **E-mails:** cada pessoa envia até 30 convites por hora, somando todos os workspaces. Cada conta recebe até 5 links de nova senha por hora, e um mesmo endereço pode pedir até 20 por hora.
 - **Login:** a resposta leva o mesmo tempo com ou sem conta, então não dá para descobrir quem usa o Planno.
 - **Scripts:** cada tela só roda os scripts do próprio Planno, marcados com um código novo a cada acesso (`src/proxy.ts`). Por isso todas as telas são geradas na hora. Os testes no navegador falham se algo for barrado por essa regra.
+- **API:** o proxy só confere a sessão nas telas. Cada rota em `src/app/api` confere a sua, para não ir ao banco duas vezes por pedido. O teste `tests/rotas-protegidas.test.ts` chama todas as rotas sem sessão e falha se alguma não responder 401. Uma rota que precise ficar aberta entra na lista `OPEN` desse teste, com a proteção que ela usa no lugar da sessão.
+
+## Desempenho
+
+- **Busca:** índices de trigramas do Postgres (extensão `pg_trgm`, disponível no Neon) cobrem títulos, campos dos cards, checklists, eventos e comentários. A comparação sem acentos é a função `planno_fold` do banco, que precisa fazer o mesmo que `fold` em `src/lib/search.ts`; um teste compara as duas. Os índices só servem a partir de 3 letras. Buscas de 2 letras olham só os quadros da própria pessoa, com uma expressão de letras equivalentes. O texto das páginas fica copiado, já sem acentos, na coluna `blocks.search_text`. Um gatilho no banco mantém essa cópia em dia, e o app não a lê.
+- **Telas ao vivo:** as partes de uma tela aberta (texto, título, comentários, barra lateral, quadro) perguntam se algo mudou num relógio comum de 3 segundos. As perguntas do mesmo momento vão juntas num pedido só para `/api/live`, e a parte que mudou busca o conteúdo pela rota de sempre. Uma página aberta faz uns 20 pedidos por minuto, mais o sino de avisos.
 
 ## Login em duas etapas
 

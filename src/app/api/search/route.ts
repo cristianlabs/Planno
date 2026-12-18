@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import type { EditorNode } from "@/lib/markdown";
 import { prisma } from "@/lib/prisma";
 import { occurrences } from "@/lib/recurrence";
-import { ACCENTED, findSnippet, fold, paragraphs, PLAIN, SEARCH_KINDS, type SearchResult } from "@/lib/search";
+import { findSnippet, fold, paragraphs, roughPattern, SEARCH_KINDS, type SearchResult } from "@/lib/search";
 
 /** Quantos resultados buscar de cada tipo, e quantos mostrar de cada um. */
 const LIMIT = 20;
@@ -77,8 +77,12 @@ export async function GET(req: Request) {
     const q = fold((searchParams.get("q") ?? "").normalize("NFC").trim().replace(/\s+/g, " ").slice(0, 200));
     if (q.length < 2) return Response.json([]);
 
-    const contains = (text: Prisma.Sql) =>
-        Prisma.sql`strpos(lower(translate(normalize(${text}), ${ACCENTED}, ${PLAIN})), ${q}) > 0`;
+    // planno_fold faz no banco o mesmo que fold, e os índices de trigramas da busca são sobre ela. Eles
+    // só servem a partir de 3 letras: antes disso, uma expressão com as letras equivalentes evita
+    // normalizar todos os textos, que numa busca de 2 letras quase sempre batem.
+    const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+    const rough = q.length < 3 ? roughPattern(q) : null;
+    const contains = (text: Prisma.Sql) => (rough ? Prisma.sql`${text} ~ ${rough}` : Prisma.sql`planno_fold(${text}) LIKE ${pattern}`);
 
     const [pages, cards, events, comments] = await Promise.all([
         prisma.$queryRaw<PageMatch[]>`
@@ -90,29 +94,40 @@ export async function GET(req: Request) {
             ) b ON true
             WHERE NOT p.deleted AND NOT p.archived AND (
                 ${contains(Prisma.sql`p.title`)}
-                OR ${contains(Prisma.sql`(SELECT string_agg(t #>> '{}', '') FROM jsonb_path_query(b.content, 'strict $.**.text') t)`)}
+                OR (NOT p.is_database AND p.id IN (
+                    SELECT page_id FROM blocks WHERE type = 'TEXT' AND search_text LIKE ${pattern}
+                ))
             )
             ORDER BY "inTitle" DESC, p.updated_at DESC
             LIMIT ${LIMIT}`,
         prisma.$queryRaw<CardMatch[]>`
-            SELECT * FROM (
-                SELECT DISTINCT ON (r.id) r.id, p.id AS "pageId", p.title AS board, h.text, h."inTitle", r.updated_at,
-                    (SELECT tv.value #>> '{}' FROM database_values tv JOIN database_properties tp ON tp.id = tv.property_id
-                     WHERE tv.row_id = r.id AND tp.type = 'TITLE' LIMIT 1) AS title
+            -- Primeiro os quadros da pessoa: a busca curta, sem índice, só lê os cards deles.
+            WITH boards AS MATERIALIZED (
+                SELECT d.id, p.id AS page_id, p.title FROM databases d
+                JOIN pages p ON p.id = d.page_id AND NOT p.deleted AND NOT p.archived
+                JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ${userId}
+            )
+            SELECT found.*,
+                -- O título só dos que vão aparecer, e não de todos os cards que bateram.
+                (SELECT tv.value #>> '{}' FROM database_values tv JOIN database_properties tp ON tp.id = tv.property_id
+                 WHERE tv.row_id = found.id AND tp.type = 'TITLE' LIMIT 1) AS title
+            FROM (
+                SELECT DISTINCT ON (r.id) r.id, b.page_id AS "pageId", b.title AS board, h.text, h."inTitle", r.updated_at
                 FROM (
                     -- Campos de texto do card e itens da checklist; num mesmo card, vale primeiro o título, depois os campos.
                     SELECT v.row_id, v.value #>> '{}' AS text, prop.type = 'TITLE' AS "inTitle", 0 AS rank
-                    FROM database_values v
-                    JOIN database_properties prop ON prop.id = v.property_id AND prop.type IN ('TITLE', 'TEXT', 'URL', 'EMAIL')
-                    WHERE ${contains(Prisma.sql`v.value #>> '{}'`)}
+                    FROM boards bb
+                    JOIN database_properties prop ON prop.database_id = bb.id AND prop.type IN ('TITLE', 'TEXT', 'URL', 'EMAIL')
+                    JOIN database_values v ON v.property_id = prop.id
+                    WHERE jsonb_typeof(v.value) = 'string' AND ${contains(Prisma.sql`v.value #>> '{}'`)}
                     UNION ALL
-                    SELECT ci.row_id, ci.text, false, 1 FROM checklist_items ci
+                    SELECT ci.row_id, ci.text, false, 1 FROM boards bb
+                    JOIN database_rows cr ON cr.database_id = bb.id
+                    JOIN checklist_items ci ON ci.row_id = cr.id
                     WHERE ${contains(Prisma.sql`ci.text`)}
                 ) h
                 JOIN database_rows r ON r.id = h.row_id AND r.deleted_at IS NULL
-                JOIN databases d ON d.id = r.database_id
-                JOIN pages p ON p.id = d.page_id AND NOT p.deleted AND NOT p.archived
-                JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ${userId}
+                JOIN boards b ON b.id = r.database_id
                 ORDER BY r.id, h."inTitle" DESC, h.rank
             ) found
             ORDER BY "inTitle" DESC, updated_at DESC
