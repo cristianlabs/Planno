@@ -6,10 +6,11 @@ import { ConfiguracoesClient } from "./ConfiguracoesClient";
 
 export const metadata = { title: "Configurações — Litto Planno" };
 
-export default async function ConfiguracoesPage() {
+export default async function ConfiguracoesPage({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
+  const onWorkspace = (await searchParams).aba === "workspace";
   const workspaceId = await getCurrentWorkspaceId(session.user.id);
   if (!workspaceId) redirect("/inicio");
 
@@ -46,7 +47,8 @@ export default async function ConfiguracoesPage() {
 
   return (
     <ConfiguracoesClient
-      key={workspaceId}
+      key={`${workspaceId}-${onWorkspace}`}
+      initialTab={onWorkspace ? "workspace" : "perfil"}
       user={{ id: user.id, name: user.name, email: user.email, avatar: user.avatar }}
       workspace={{
         id: membership.workspace.id,
@@ -54,6 +56,7 @@ export default async function ConfiguracoesPage() {
         icon: membership.workspace.icon,
         myRole: membership.role,
         digestDay: membership.workspace.digestDay,
+        deleteAt: membership.workspace.deleteAt?.toISOString() ?? null,
       }}
       invites={invites}
       members={membership.workspace.members.map((m) => ({

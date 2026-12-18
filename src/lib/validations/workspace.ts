@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { confirmPasswordSchema } from "@/lib/validations/auth";
 
 // OWNER fica de fora de propósito: ninguém pode ser promovido a proprietário por aqui.
 export const assignableRoleSchema = z.enum(["ADMIN", "MEMBER", "GUEST"]);
@@ -18,6 +19,8 @@ export const inviteSchema = z.object({
     email: z.string({ error: "E-mail inválido" }).trim().toLowerCase().email("E-mail inválido"),
     role: assignableRoleSchema.default("MEMBER"),
 });
+export const transferWorkspaceSchema = confirmPasswordSchema.extend({ memberId: z.string({ error: "Escolha uma pessoa" }).min(1, "Escolha uma pessoa") });
+
 export const updateMemberSchema = z
     .object({
         role: assignableRoleSchema.optional(),

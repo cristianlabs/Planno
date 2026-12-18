@@ -51,6 +51,12 @@ export default async function InicioPage() {
         {greeting}, {firstName} 👋
       </h1>
 
+      {workspaceIds.length === 0 && (
+        <p className="mb-10 rounded-lg border border-neutral-200 px-4 py-3 text-sm text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+          Você não participa de nenhum workspace. Para começar, crie um no menu do alto da barra lateral{invites.length > 0 && " ou aceite um convite"}.
+        </p>
+      )}
+
       {invites.length > 0 && (
         <section className="mb-10">
           <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-neutral-500 uppercase tracking-wide">

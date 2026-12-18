@@ -46,7 +46,8 @@ interface CommentMatch {
     rowId: string | null;
     page: string;
     card: string | null;
-    author: string;
+    /** null: a conta foi excluída. */
+    author: string | null;
     body: string;
 }
 
@@ -131,7 +132,7 @@ export async function GET(req: Request) {
             FROM comments c
             JOIN pages p ON p.id = c.page_id AND NOT p.deleted AND NOT p.archived
             JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ${userId}
-            JOIN users u ON u.id = c.author_id
+            LEFT JOIN users u ON u.id = c.author_id
             WHERE ${contains(Prisma.sql`c.body`)}
                 AND NOT EXISTS (SELECT 1 FROM database_rows r WHERE r.id = c.row_id AND r.deleted_at IS NOT NULL)
             ORDER BY c.created_at DESC
@@ -186,7 +187,7 @@ export async function GET(req: Request) {
                 href: c.rowId ? `/paginas/${c.pageId}?card=${c.rowId}` : `/paginas/${c.pageId}`,
                 title: (c.rowId ? c.card : c.page) || "Sem título",
                 icon: null,
-                detail: `Comentário de ${c.author}`,
+                detail: c.author ? `Comentário de ${c.author}` : "Comentário",
                 snippet: findSnippet(c.body, q),
             } satisfies SearchResult,
         })),

@@ -24,7 +24,8 @@ interface Comment {
     id: string;
     body: string;
     createdAt: string;
-    author: Member & { avatar: string | null };
+    /** null: a conta foi excluída. */
+    author: (Member & { avatar: string | null }) | null;
     mentions: { user: Member }[];
 }
 
@@ -88,10 +89,10 @@ export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canMod
             <ul className="flex flex-col gap-4">
                 {comments?.map((comment) => (
                     <li key={comment.id} className="group flex gap-3">
-                        <Avatar name={comment.author.name} src={comment.author.avatar} color={comment.author.avatarColor} />
+                        <Avatar name={comment.author?.name ?? "?"} src={comment.author?.avatar} color={comment.author?.avatarColor} />
                         <div className="min-w-0 flex-1">
                             <p className="text-sm">
-                                <span className="font-medium">{comment.author.name}</span>
+                                <span className="font-medium">{comment.author?.name ?? "Conta excluída"}</span>
                                 <span className="ml-2 text-xs text-neutral-400">
                                     {new Date(comment.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
                                 </span>
@@ -100,7 +101,7 @@ export function CommentsPanel({ pageId, rowId, currentUserId, canComment, canMod
                                 <CommentBody body={comment.body} mentions={comment.mentions.map((m) => m.user.name)} />
                             </p>
                         </div>
-                        {(comment.author.id === currentUserId || canModerate) && (
+                        {(comment.author?.id === currentUserId || canModerate) && (
                             <button
                                 onClick={() => deleteComment(comment.id)}
                                 aria-label="Excluir comentário"

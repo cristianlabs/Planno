@@ -19,6 +19,9 @@ export const loginSchema = z.object({
 const code = z.string({ error: "Código obrigatório" }).trim().min(1, "Código obrigatório").max(40, "Código inválido");
 const currentPassword = z.string({ error: "Senha atual obrigatória" }).min(1, "Senha atual obrigatória").max(200, "Senha atual incorreta");
 export const startTwoFactorSchema = z.object({ password: currentPassword });
+export const confirmPasswordSchema = z.object({ password: currentPassword });
+/** O código só é pedido a quem ligou o login em duas etapas. */
+export const deleteAccountSchema = z.object({ password: currentPassword, code: code.optional() });
 export const confirmTwoFactorSchema = z.object({ code });
 export const changeTwoFactorSchema = z.object({ password: currentPassword, code });
 

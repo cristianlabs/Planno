@@ -21,7 +21,8 @@ interface CalendarEvent {
     endAt?: string | null;
     allDay: boolean;
     color: string;
-    createdBy: { id: string; name: string };
+    /** null: a conta foi excluída. */
+    createdBy: { id: string; name: string } | null;
     page: LinkedPage | null;
     remindMinutes: number | null;
     remindEveryone: boolean;
@@ -190,7 +191,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
     const [selectedDay, setSelectedDay] = useState<number>(() => new Date().getDate());
 
     // As repetições não são arrastadas: mudar um dia só mudaria todos. Para mudar, abra o evento.
-    const canDragEvent = (ev: CalendarEvent) => canEdit && !ev.repeat && (ev.createdBy.id === currentUserId || canModerate);
+    const canDragEvent = (ev: CalendarEvent) => canEdit && !ev.repeat && (ev.createdBy?.id === currentUserId || canModerate);
 
     function onDragStart({ active }: DragStartEvent) {
         setNotice(null);
@@ -808,7 +809,7 @@ export function CalendarView({ workspaceId, pageId, currentUserId, canEdit, canM
 
                         {error && <p role="alert" className="px-5 pb-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
                         <div className="flex items-center justify-between border-t border-neutral-100 px-5 py-4 dark:border-neutral-800">
-                            {activeEvent && (activeEvent.createdBy.id === currentUserId) && (
+                            {activeEvent && (activeEvent.createdBy?.id === currentUserId || canModerate) && (
                                 activeEvent.occurrence ? (
                                     <div className="flex flex-col items-start">
                                         <button

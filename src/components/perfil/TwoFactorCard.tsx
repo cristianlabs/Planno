@@ -9,6 +9,7 @@ interface Props {
     enabled: boolean;
     /** Códigos de recuperação que ainda não foram usados. */
     recoveryLeft: number;
+    onToggle: (enabled: boolean) => void;
 }
 
 type Step =
@@ -27,7 +28,7 @@ async function request(method: string, path: string, body: object) {
 }
 
 /** Login em duas etapas, na aba Segurança do Perfil: ligar, guardar os códigos de recuperação e desligar. */
-export function TwoFactorCard({ enabled: initialEnabled, recoveryLeft }: Props) {
+export function TwoFactorCard({ enabled: initialEnabled, recoveryLeft, onToggle }: Props) {
     const [enabled, setEnabled] = useState(initialEnabled);
     const [left, setLeft] = useState(recoveryLeft);
     const [step, setStep] = useState<Step>({ name: "idle" });
@@ -47,6 +48,7 @@ export function TwoFactorCard({ enabled: initialEnabled, recoveryLeft }: Props) 
 
     function showCodes(codes: string[]) {
         setEnabled(true);
+        onToggle(true);
         setLeft(codes.length);
         go({ name: "codes", codes });
     }
@@ -70,6 +72,7 @@ export function TwoFactorCard({ enabled: initialEnabled, recoveryLeft }: Props) 
             if (!data) setError(error!);
             else if (off) {
                 setEnabled(false);
+                onToggle(false);
                 go({ name: "idle" });
             } else showCodes(data.recoveryCodes);
         }

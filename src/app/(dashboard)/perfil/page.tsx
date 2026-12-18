@@ -19,7 +19,7 @@ export default async function PerfilPage() {
 
   const workspaces = await prisma.workspaceMember.findMany({
     where: { userId: session.user.id },
-    include: { workspace: { select: { id: true, name: true, icon: true } } },
+    include: { workspace: { select: { id: true, name: true, icon: true, _count: { select: { members: true } } } } },
     orderBy: { joinedAt: "asc" },
   });
 
@@ -32,7 +32,7 @@ export default async function PerfilPage() {
     <PerfilClient
       user={profile}
       twoFactor={{ enabled: !!twoFactor?.confirmedAt, recoveryLeft: twoFactor?.recoveryCodes.length ?? 0 }}
-      workspaces={workspaces.map((m) => ({ ...m.workspace, role: m.role }))}
+      workspaces={workspaces.map(({ role, workspace: { _count, ...workspace } }) => ({ ...workspace, role, memberCount: _count.members }))}
       pageCount={pageCount}
     />
   );

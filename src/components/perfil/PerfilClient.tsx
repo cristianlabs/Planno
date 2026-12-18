@@ -5,6 +5,7 @@ import { User, Mail, FileText, Lock, Building2, Calendar, Check, AlertCircle } f
 import { clsx } from "clsx";
 import { signOut, useSession } from "next-auth/react";
 import { AVATAR_COLORS, avatarColorClass, type AvatarColor } from "@/components/ui/Avatar";
+import { DeleteAccountCard } from "./DeleteAccountCard";
 import { PushCard } from "./PushCard";
 import { TwoFactorCard } from "./TwoFactorCard";
 import { passwordSchema } from "@/lib/validations/auth";
@@ -25,6 +26,7 @@ interface WorkspaceInfo {
     name: string;
     icon: string | null;
     role: string;
+    memberCount: number;
 }
 
 interface Props {
@@ -51,6 +53,7 @@ type Tab = "dados" | "seguranca";
 
 export function PerfilClient({ user, twoFactor, workspaces, pageCount }: Props) {
     const [tab, setTab] = useState<Tab>("dados");
+    const [twoFactorOn, setTwoFactorOn] = useState(twoFactor.enabled);
 
     // Dados básicos
     const [name, setName] = useState(user.name);
@@ -333,7 +336,7 @@ export function PerfilClient({ user, twoFactor, workspaces, pageCount }: Props) 
             {}
             {/* Escondida, e não retirada: trocar de aba no meio da ativação não perde os códigos de recuperação. */}
             <div className={clsx("flex flex-col gap-5", tab !== "seguranca" && "hidden")}>
-                <TwoFactorCard {...twoFactor} />
+                <TwoFactorCard {...twoFactor} onToggle={setTwoFactorOn} />
                 <div className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
                     <h3 className="mb-4 font-semibold text-neutral-800 dark:text-neutral-200">Alterar senha</h3>
                     <div className="flex flex-col gap-4">
@@ -374,6 +377,7 @@ export function PerfilClient({ user, twoFactor, workspaces, pageCount }: Props) 
                         </button>
                     </div>
                 </div>
+                <DeleteAccountCard userId={user.id} twoFactor={twoFactorOn} owned={workspaces.filter((w) => w.role === "OWNER")} />
             </div>
         </div>
     );

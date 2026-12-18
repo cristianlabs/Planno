@@ -147,6 +147,8 @@ model Workspace {
     icon      String?
     /// Dia da semana do resumo por e-mail, escolhido pelo proprietário: 0 = domingo … 6 = sábado. Vazio = não envia.
     digestDay Int?     @default(1) @map("digest_day")
+    /// O proprietário pediu a exclusão: a partir desta data a rotina diária apaga tudo. Até lá, dá para desistir.
+    deleteAt  DateTime? @map("delete_at")
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -291,8 +293,9 @@ model Page {
     parent   Page?   @relation("SubPages", fields: [parentId], references: [id], onDelete: Cascade)
     children Page[]  @relation("SubPages")
 
-    createdById String @map("created_by_id")
-    createdBy   User   @relation("CreatedPages", fields: [createdById], references: [id])
+    /// Vazio se a conta foi excluída.
+    createdById String? @map("created_by_id")
+    createdBy   User?   @relation("CreatedPages", fields: [createdById], references: [id], onDelete: SetNull)
 
     updatedById String? @map("updated_by_id")
     updatedBy   User?   @relation("UpdatedPages", fields: [updatedById], references: [id])
@@ -331,8 +334,9 @@ model Comment {
     page      Page             @relation(fields: [pageId], references: [id], onDelete: Cascade)
     rowId     String?          @map("row_id") // preenchido quando o comentário é de um card
     row       DatabaseRow?     @relation(fields: [rowId], references: [id], onDelete: Cascade)
-    authorId  String           @map("author_id")
-    author    User             @relation("AuthoredComments", fields: [authorId], references: [id])
+    /// Vazio se a conta foi excluída.
+    authorId  String?          @map("author_id")
+    author    User?            @relation("AuthoredComments", fields: [authorId], references: [id], onDelete: SetNull)
     mentions  CommentMention[]
     createdAt DateTime         @default(now()) @map("created_at")
     updatedAt DateTime         @updatedAt @map("updated_at")
@@ -571,8 +575,9 @@ model CalendarEvent {
     workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
     pageId      String?   @map("page_id")
     page        Page?     @relation(fields: [pageId], references: [id], onDelete: SetNull)
-    createdById String    @map("created_by_id")
-    createdBy   User      @relation(fields: [createdById], references: [id])
+    /// Vazio se a conta foi excluída.
+    createdById String?   @map("created_by_id")
+    createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
     createdAt   DateTime  @default(now()) @map("created_at")
     updatedAt   DateTime  @updatedAt @map("updated_at")
 

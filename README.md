@@ -106,6 +106,14 @@ curl -H "Authorization: Bearer <CRON_SECRET>" https://<seu-endereço>/api/cron/a
 
 Use um bucket para cada banco, um de produção e outro de testes. E não apague as variáveis nem troque de bucket depois: os anexos já enviados são lidos de lá.
 
+## Excluir conta e workspace
+
+**Workspace:** o proprietário exclui em Configurações, na aba Workspace. Todos os membros são avisados por e-mail, e durante 7 dias tudo continua funcionando e dá para desistir. Depois, `/api/cron/exclusoes`, que roda todo dia às 3h, apaga tudo. Na mesma aba, ele pode transferir o workspace para outra pessoa.
+
+**Conta:** cada pessoa exclui a sua em Perfil, na aba Segurança, com a senha. É na hora e sem volta. Vão junto os workspaces em que ela está sozinha. Os que têm mais gente precisam antes ser transferidos. O que ela escreveu nos workspaces dos outros continua lá, como "Conta excluída". O nome dela ainda pode aparecer em textos, menções e no histórico dos cards.
+
+Os arquivos dos anexos saem do armazenamento 30 dias depois. Os dados continuam nos backups antigos até eles serem substituídos, e restaurar um deles traz a conta de volta.
+
 ## Notificações no celular
 
 Cada pessoa liga em Perfil, em "Notificações neste aparelho". Chegam os mesmos avisos do sino: menções, cards atribuídos, prazos e lembretes de eventos. No iPhone e no iPad é preciso antes adicionar o Planno à tela de início, pelo Safari, e abrir por lá. Fora do `localhost`, só funciona com HTTPS.

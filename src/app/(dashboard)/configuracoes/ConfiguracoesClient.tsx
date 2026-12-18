@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { User, Building2, Users, Shield, Trash2, Crown, ChevronDown, Mail } from "lucide-react";
 import { clsx } from "clsx";
+import { OwnerActions } from "./OwnerActions";
 
 const ROLE_LABELS: Record<string, string> = {
   OWNER: "Proprietário",
@@ -25,9 +26,10 @@ interface Invite {
 }
 
 interface Props {
+  initialTab: Tab;
   invites: Invite[];
   user: { id: string; name: string; email: string; avatar: string | null };
-  workspace: { id: string; name: string; icon: string | null; myRole: string; digestDay: number | null };
+  workspace: { id: string; name: string; icon: string | null; myRole: string; digestDay: number | null; deleteAt: string | null };
   members: {
     id: string;
     role: string;
@@ -41,8 +43,8 @@ type Tab = "perfil" | "workspace" | "membros" | "resumo";
 
 const DIGEST_DAYS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 
-export function ConfiguracoesClient({ user, workspace, members: initialMembers, invites: initialInvites }: Props) {
-  const [tab, setTab] = useState<Tab>("perfil");
+export function ConfiguracoesClient({ initialTab, user, workspace, members: initialMembers, invites: initialInvites }: Props) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [members, setMembers] = useState(initialMembers);
   const [invites, setInvites] = useState(initialInvites);
   const [inviteLink, setInviteLink] = useState("");
@@ -267,6 +269,15 @@ export function ConfiguracoesClient({ user, workspace, members: initialMembers, 
                 </div>
               </div>
             </div>
+            {isOwner && (
+              <OwnerActions
+                workspace={workspace}
+                people={members.filter((m) => m.role === "ADMIN" || m.role === "MEMBER").map((m) => ({ memberId: m.id, name: m.user.name, email: m.user.email }))}
+                onTransferred={(memberId) =>
+                  setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, role: "OWNER" } : m.role === "OWNER" ? { ...m, role: "ADMIN" } : m)))
+                }
+              />
+            )}
           </section>
         )}
 

@@ -49,6 +49,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (!target) return Response.json({ error: "Não encontrado" }, { status: 404 });
     if (target.role === "OWNER") return Response.json({ error: "Não é possível remover o proprietário" }, { status: 400 });
 
-    await prisma.workspaceMember.delete({ where: { id: memberId } });
+    // Confere o papel de novo ao apagar: a pessoa pode ter recebido o workspace agora mesmo.
+    await prisma.workspaceMember.deleteMany({ where: { id: memberId, role: { not: "OWNER" } } });
     return Response.json({ ok: true });
 }

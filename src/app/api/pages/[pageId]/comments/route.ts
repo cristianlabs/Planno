@@ -95,7 +95,7 @@ export async function POST(req: Request, { params }: Ctx) {
                         pageId,
                         rowId,
                         pageTitle: page.title,
-                        authorName: created.author.name,
+                        authorName: created.author!.name,
                         body: body.slice(0, 200),
                     },
                 })),
