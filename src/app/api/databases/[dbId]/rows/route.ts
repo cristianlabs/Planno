@@ -3,6 +3,7 @@ import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { CELL_TOO_LARGE, MAX_CELL_BYTES } from "@/lib/limits";
 import { renumberRows as renumber } from "@/lib/duplicate";
 import { statusChanged } from "@/lib/repeat-card";
 import { peopleOf, recordActivity, recordValueChange } from "@/lib/card-history";
@@ -10,13 +11,13 @@ import { peopleOf, recordActivity, recordValueChange } from "@/lib/card-history"
 type Ctx = { params: Promise<{ dbId: string }> };
 
 const createSchema = z.object({
-    values: z.array(z.object({ propertyId: z.string(), value: z.string() })).default([]),
+    values: z.array(z.object({ propertyId: z.string(), value: z.string().max(MAX_CELL_BYTES, CELL_TOO_LARGE) })).max(100).default([]),
 });
 
 const moveSchema = z.object({
     rowId: z.string(),
     propertyId: z.string(),
-    value: z.string().nullable(),
+    value: z.string().max(200).nullable(),
     /** Card logo acima, na coluna de destino. */
     afterId: z.string().nullish(),
     /** Card logo abaixo, na coluna de destino. Usado quando o card vai para o topo. */

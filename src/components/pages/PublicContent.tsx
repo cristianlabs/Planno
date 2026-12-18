@@ -2,7 +2,7 @@
 
 import { useEditor, EditorContent } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
-import { Image } from "@tiptap/extension-image";
+import { PageImage } from "@/components/editor/extensions/PageImage";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { Callout } from "@/components/editor/extensions/Callout";
@@ -13,7 +13,7 @@ export function PublicContent({ content, className = "dark:prose-invert" }: { co
     const editor = useEditor({
         immediatelyRender: false,
         editable: false,
-        extensions: [StarterKit, TaskList, TaskItem.configure({ nested: true }), Image.configure({ inline: false }), Callout, Toggle, ToggleSummary],
+        extensions: [StarterKit, TaskList, TaskItem.configure({ nested: true }), PageImage, Callout, Toggle, ToggleSummary],
         content,
     });
     return <EditorContent editor={editor} className={`planno-editor prose prose-neutral max-w-none ${className}`} />;

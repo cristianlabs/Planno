@@ -45,7 +45,7 @@ describe("esqueci minha senha", () => {
         const user = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
         expect(await bcrypt.compare(NEW_PASSWORD, user.password)).toBe(true);
         expect(await prisma.session.count({ where: { userId: ana.user.id } })).toBe(0);
-        expect(await prisma.loginAttempt.count()).toBe(0);
+        expect(await prisma.loginAttempt.count({ where: { key: { startsWith: `${ana.user.email}|` } } })).toBe(0);
 
         const again = await call(reset.PUT, { method: "PUT", body: { token, password: "OutraSenha77" } });
         expect(again.status).toBe(400);

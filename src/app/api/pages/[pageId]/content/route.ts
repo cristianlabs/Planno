@@ -1,3 +1,6 @@
+import { PAGE_TOO_LARGE } from "@/lib/limits";
+import type { EditorNode } from "@/lib/markdown";
+import { withoutOutsideImages } from "@/lib/page-images";
 import type { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { recordVersion } from "@/lib/page-versions";
@@ -64,9 +67,14 @@ export async function PUT(req: Request, {params}: Ctx){
     if(member.role === "GUEST") return Response.json({error: "Acesso negado"}, {status: 403});
 
     const parsed = saveContentSchema.safeParse(await req.json().catch(() => null));
-    if(!parsed.success) return Response.json({error:"Dados inválidos"}, {status:422});
+    if(!parsed.success){
+        const tooLarge = parsed.error.issues.some((i) => i.message === PAGE_TOO_LARGE);
+        return tooLarge
+            ? Response.json({error: PAGE_TOO_LARGE}, {status: 413})
+            : Response.json({error:"Dados inválidos"}, {status:422});
+    }
     const {version, editorId, copyOnConflict} = parsed.data;
-    const content = parsed.data.content as Prisma.InputJsonObject;
+    const content = withoutOutsideImages(parsed.data.content as unknown as EditorNode) as unknown as Prisma.InputJsonObject;
 
     const result = await prisma.$transaction(async (tx) => {
         // Um salvamento por vez em cada página, para a comparação abaixo valer até a gravação.

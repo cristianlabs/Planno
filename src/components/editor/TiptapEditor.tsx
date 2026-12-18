@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
-import { Image } from "@tiptap/extension-image";
+import { PageImage } from "@/components/editor/extensions/PageImage";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
@@ -156,12 +156,13 @@ interface TiptapEditorProps {
   flushRef?: React.RefObject<(() => Promise<boolean>) | null>;
 }
 
-type SaveStatus = "saved" | "saving" | "unsaved" | "error" | "conflict";
+type SaveStatus = "saved" | "saving" | "unsaved" | "error" | "tooLarge" | "conflict";
 
 const SAVE_LABELS: Record<Exclude<SaveStatus, "saved" | "conflict">, string> = {
   saving: "Salvando…",
   unsaved: "Não salvo",
   error: "Não foi possível salvar. Tentar de novo",
+  tooLarge: "Página grande demais para salvar: até 1 MB de texto. Divida em mais páginas",
 };
 
 export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, editorId, flushRef }: TiptapEditorProps) {
@@ -219,7 +220,7 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
         if (conflict && leaving.current) continue;
         if (saveTimer.current) clearTimeout(saveTimer.current);
         saving.current = false;
-        setSaveStatus(conflict ? "conflict" : "error");
+        setSaveStatus(conflict ? "conflict" : res?.status === 413 ? "tooLarge" : "error");
         return;
       }
     }
@@ -293,7 +294,7 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
       StarterKit,
       TaskList,
       TaskItem.configure({ nested: true }),
-      Image.configure({ inline: false }),
+      PageImage,
       Placeholder.configure({
         placeholder: "Escreva algo ou pressione / para inserir um bloco…",
       }),
@@ -392,7 +393,7 @@ export function TiptapEditor({ pageId, canEdit, initialContent, contentVersion, 
           disabled={saveStatus !== "error"}
           className={clsx(
             "absolute -top-6 right-0 text-xs",
-            saveStatus === "error" ? "text-red-500 hover:underline" : "text-neutral-400"
+            saveStatus === "error" ? "text-red-500 hover:underline" : saveStatus === "tooLarge" ? "text-red-500" : "text-neutral-400"
           )}
         >
           {SAVE_LABELS[saveStatus]}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { jsonBytes, MAX_PAGE_CONTENT_BYTES, PAGE_TOO_LARGE } from "@/lib/limits";
 
 export const createPageSchema = z.object({
     workspaceId: z.string().min(1, "workspaceId é obrigatório"),
@@ -16,7 +17,7 @@ export const updatePageSchema = z.object({
 });
 
 export const saveContentSchema = z.object({
-    content: z.record(z.string(), z.unknown()),
+    content: z.record(z.string(), z.unknown()).refine((c) => jsonBytes(c) <= MAX_PAGE_CONTENT_BYTES, PAGE_TOO_LARGE),
     /** Versão que o editor carregou; null se a página ainda não tinha texto. */
     version: z.string().nullable(),
     editorId: z.string().min(1).max(64),

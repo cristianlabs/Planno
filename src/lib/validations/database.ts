@@ -1,5 +1,6 @@
 import { PropertyType } from "@prisma/client";
 import { z } from "zod";
+import { CELL_TOO_LARGE, jsonBytes, MAX_CELL_BYTES } from "@/lib/limits";
 import { MAX_IMPORT_CELL, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, NEW_FIELD_TYPES } from "@/lib/import-cards";
 
 const propertyName = z.string().trim().min(1, "Nome obrigatório").max(100, "Nome muito longo");
@@ -47,7 +48,7 @@ export const updatePropertySchema = z.object({
 export const setValueSchema = z.object({
     rowId: z.string().min(1),
     propertyId: z.string().min(1),
-    value: z.json(),
+    value: z.json().refine((v) => jsonBytes(v) <= MAX_CELL_BYTES, CELL_TOO_LARGE),
 });
 
 /** Visão nova de uma tabela. Sem tipo, é o quadro, como antes. */

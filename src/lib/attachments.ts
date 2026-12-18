@@ -22,6 +22,10 @@ export const attachmentUrl = (id: string) => `/api/attachments/${id}`;
  */
 export const isAppImage = (src: string) => /^\/api\/attachments\/[A-Za-z0-9_-]+$/.test(src);
 
+/** Imagem que o texto de uma página pode mostrar: do Planno, ou a mesma pelo endereço do link público. */
+export const isPageImage = (src: unknown) =>
+    typeof src === "string" && (isAppImage(src) || /^\/api\/public\/[A-Za-z0-9_-]+\/attachments\/[A-Za-z0-9_-]+$/.test(src));
+
 /** Envia um arquivo para a página ou para um card dela. O erro traz a mensagem para mostrar. */
 export async function uploadFile(pageId: string, file: File, rowId?: string): Promise<AttachmentInfo> {
     if (file.size > MAX_FILE_SIZE) throw new Error(`${file.name}: ${FILE_TOO_LARGE}.`);

@@ -120,7 +120,7 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
 
             {db.failed && (
                 <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-400">
-                    Uma alteração não foi salva.{" "}
+                    Uma alteração não foi salva{typeof db.failed === "string" ? `: ${db.failed}` : "."}{" "}
                     <button onClick={() => router.refresh()} className="font-medium underline">
                         Recarregar
                     </button>

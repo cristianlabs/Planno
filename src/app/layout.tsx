@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
 
@@ -18,7 +19,9 @@ export const viewport: Viewport = {
     ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+    // Toda tela é gerada no pedido: o código que libera os scripts muda a cada um (veja proxy.ts).
+    await connection();
     return (
         <html lang="pt-BR">
             <body>

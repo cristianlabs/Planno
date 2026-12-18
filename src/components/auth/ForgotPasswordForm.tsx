@@ -25,8 +25,9 @@ export function ForgotPasswordForm() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(data),
         }).catch(() => null);
-        if (res?.ok) setSent(true);
-        else setServerError("Não foi possível enviar o pedido. Tente de novo.");
+        if (res?.ok) return setSent(true);
+        const body = res?.status === 429 ? await res.json().catch(() => null) : null;
+        setServerError(body?.error ?? "Não foi possível enviar o pedido. Tente de novo.");
     }
 
     if (sent) {

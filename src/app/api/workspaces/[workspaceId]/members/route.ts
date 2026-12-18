@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { readBody } from "@/lib/api";
 import { appLink } from "@/lib/app-url";
 import { auth } from "@/lib/auth";
+import { allowAction } from "@/lib/login-attempts";
 import { sendMail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 import { hashToken, newToken } from "@/lib/token";
@@ -10,6 +11,9 @@ import { inviteSchema } from "@/lib/validations/workspace";
 type Ctx = { params: Promise<{ workspaceId: string }> };
 
 const INVITE_VALID_FOR_MS = 7 * 24 * 60 * 60 * 1000;
+/** Convites por pessoa a cada hora, somando todos os workspaces. Sem limite, o envio viraria um disparador de spam. */
+const MAX_INVITES_PER_HOUR = 30;
+const HOUR_MS = 60 * 60 * 1000;
 
 export async function POST(req: Request, { params }: Ctx) {
     const session = await auth();
@@ -31,6 +35,9 @@ export async function POST(req: Request, { params }: Ctx) {
     // Já é membro: quem convida vê a lista de membros, então dizer isso não revela nada novo.
     const existing = await prisma.workspaceMember.findFirst({ where: { workspaceId, user: { email } }, select: { id: true } });
     if (existing) return Response.json({ error: "Usuário já é membro" }, { status: 409 });
+
+    if (!(await allowAction(`convites|${session.user.id}`, MAX_INVITES_PER_HOUR, HOUR_MS)))
+        return Response.json({ error: "Você enviou muitos convites na última hora. Tente de novo mais tarde." }, { status: 429 });
 
     // Com ou sem conta, a pessoa recebe um convite e decide se entra. A resposta é igual nos dois casos,
     // para quem convida não descobrir quais e-mails têm conta no Planno.

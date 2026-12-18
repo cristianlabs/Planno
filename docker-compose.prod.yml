@@ -24,6 +24,8 @@ services:
       ERROR_EMAIL: ${ERROR_EMAIL:-}
       # Os anexos ficam nesta pasta, fora do banco.
       ATTACHMENTS_DIR: /arquivos
+      # Espaço de anexos de cada workspace, em MB. Vazio: 1 GB.
+      WORKSPACE_STORAGE_MB: ${WORKSPACE_STORAGE_MB:-}
     volumes:
       - attachments_data:/arquivos
 

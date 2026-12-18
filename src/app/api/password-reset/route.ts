@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import { after } from "next/server";
 import { appLink } from "@/lib/app-url";
+import { allowAction, clientAddress } from "@/lib/login-attempts";
 import { sendMail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 import { hashToken, newToken } from "@/lib/token";
@@ -8,6 +9,11 @@ import { forgotPasswordSchema, resetPasswordSchema } from "@/lib/validations/aut
 
 const VALID_FOR_MS = 60 * 60 * 1000;
 const MIN_INTERVAL_MS = 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** Links por conta a cada hora, para ninguém encher a caixa de e-mail de outra pessoa. */
+const MAX_LINKS_PER_ACCOUNT = 5;
+/** Pedidos de um mesmo lugar a cada hora, somando todos os e-mails. */
+const MAX_REQUESTS_PER_ADDRESS = 20;
 
 async function sendResetLink(email: string) {
     const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true } });
@@ -17,6 +23,7 @@ async function sendResetLink(email: string) {
         where: { userId: user.id, createdAt: { gt: new Date(Date.now() - MIN_INTERVAL_MS) } },
     });
     if (recent) return;
+    if (!(await allowAction(`link-de-senha|${user.id}`, MAX_LINKS_PER_ACCOUNT, HOUR_MS))) return;
 
     const token = newToken();
     await prisma.passwordReset.create({
@@ -36,6 +43,10 @@ async function sendResetLink(email: string) {
 export async function POST(req: Request) {
     const body = forgotPasswordSchema.safeParse(await req.json().catch(() => null));
     if (!body.success) return Response.json({ error: "Email inválido" }, { status: 422 });
+
+    // Vale para qualquer e-mail, com ou sem conta, então não revela quem tem cadastro.
+    if (!(await allowAction(`pedidos-de-senha|${clientAddress(req.headers)}`, MAX_REQUESTS_PER_ADDRESS, HOUR_MS)))
+        return Response.json({ error: "Muitos pedidos. Aguarde uma hora e tente de novo." }, { status: 429 });
 
     // Depois da resposta, para o tempo de espera também ser igual.
     after(() => sendResetLink(body.data.email).catch((e) => console.error("Falha ao enviar o link de senha:", e)));

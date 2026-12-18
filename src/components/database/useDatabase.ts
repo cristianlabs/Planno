@@ -24,7 +24,8 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
     const [rows, setRows] = useState<DbRow[]>(initial.rows);
     const [views, setViews] = useState<DbView[]>(initial.views);
     const [savedFilters, setSavedFilters] = useState<SavedFilter[]>(initial.savedFilters);
-    const [failed, setFailed] = useState(false);
+    /** Uma alteração não foi salva: true, ou o motivo que o servidor deu. */
+    const [failed, setFailed] = useState<boolean | string>(false);
     /** Cards criados nesta tela, que continuam à vista mesmo sem combinar com o filtro. */
     const [created, setCreated] = useState<ReadonlySet<string>>(new Set());
     /** O que a repetição acabou de fazer, para avisar quem concluiu o card. */
@@ -83,7 +84,8 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
             body: body === undefined ? undefined : JSON.stringify(body),
         }).catch(() => null).finally(() => saving.current--);
         if (!res?.ok) {
-            setFailed(true);
+            const reason = res && [413, 422].includes(res.status) ? (await res.json().catch(() => null))?.error : null;
+            setFailed(typeof reason === "string" ? reason : true);
             return null;
         }
         const data = await res.json();

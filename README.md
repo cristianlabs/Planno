@@ -80,6 +80,12 @@ Para desconectar alguém de todos os aparelhos pelo banco (no Neon, pelo SQL Edi
 DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = 'pessoa@exemplo.com');
 ```
 
+## Proteções
+
+- **E-mails:** cada pessoa envia até 30 convites por hora, somando todos os workspaces. Cada conta recebe até 5 links de nova senha por hora, e um mesmo endereço pode pedir até 20 por hora.
+- **Login:** a resposta leva o mesmo tempo com ou sem conta, então não dá para descobrir quem usa o Planno.
+- **Scripts:** cada tela só roda os scripts do próprio Planno, marcados com um código novo a cada acesso (`src/proxy.ts`). Por isso todas as telas são geradas na hora. Os testes no navegador falham se algo for barrado por essa regra.
+
 ## Login em duas etapas
 
 Cada pessoa liga o seu em Perfil, na aba Segurança. O login passa a pedir também um código do aplicativo autenticador do celular, e os códigos de recuperação servem para quem perde o aparelho.
@@ -95,6 +101,8 @@ Os segredos ficam cifrados com o `AUTH_SECRET`. Se ele for trocado, os códigos 
 ## Anexos
 
 Os arquivos enviados ficam fora do banco, que só guarda o nome, o tamanho e a quem pertencem. Cada arquivo tem até 4 MB, e o app confere a permissão toda vez que alguém abre um.
+
+Cada workspace tem até 1 GB de anexos. Para mudar, preencha `WORKSPACE_STORAGE_MB` com o novo limite em MB (no servidor próprio, no `.env.prod`; na Vercel, nas variáveis do projeto). O texto de uma página vai até 1 MB, e cada campo de um card até 100 KB. As imagens do texto das páginas precisam ser enviadas ao Planno: uma imagem colada de outro site fica de fora, porque contaria ao dono do site quem abriu a página.
 
 - **Servidor próprio:** já vem pronto. Ficam no volume `attachments_data`.
 - **Vercel:** precisa de um serviço compatível com S3, como Cloudflare R2, AWS S3 ou Neon Object Storage. Crie um bucket **privado** e uma chave que leia, grave e apague só nele, e preencha na Vercel:

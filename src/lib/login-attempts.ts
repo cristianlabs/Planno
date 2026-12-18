@@ -23,10 +23,10 @@ const addressKey = (address: string) => `endereco|${address}`;
 const codeKey = (userId: string) => `codigo|${userId}`;
 
 const forgetExpired = () => prisma.loginAttempt.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-const count = (key: string) =>
+const count = (key: string, windowMs = WINDOW_MS) =>
     prisma.loginAttempt.upsert({
         where: { key },
-        create: { key, count: 1, expiresAt: new Date(Date.now() + WINDOW_MS) },
+        create: { key, count: 1, expiresAt: new Date(Date.now() + windowMs) },
         update: { count: { increment: 1 } },
     });
 
@@ -62,4 +62,13 @@ export async function allowCode(userId: string) {
 
 export async function clearCodes(userId: string) {
     await prisma.loginAttempt.deleteMany({ where: { key: codeKey(userId) } });
+}
+
+/**
+ * Conta uma ação que manda e-mail, como um convite, e devolve se ela pode continuar. Cada chave tem
+ * até `max` dentro de `windowMs`, contados a partir da primeira.
+ */
+export async function allowAction(key: string, max: number, windowMs: number) {
+    const [, action] = await prisma.$transaction([forgetExpired(), count(key, windowMs)]);
+    return action.count <= max;
 }
