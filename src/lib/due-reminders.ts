@@ -14,7 +14,8 @@ const OVERDUE_DAYS = 7;
 export async function createDueReminders(userId: string) {
     const from = localDate(-OVERDUE_DAYS);
     const until = localDate(1);
-    const due = (await openTasks(userId)).filter((t) => t.due && t.due >= from && t.due <= until);
+    // O banco já filtra o prazo: o sino pergunta a cada minuto, e a pessoa pode ter milhares de cards.
+    const due = await openTasks(userId, undefined, { from, to: until });
     if (due.length === 0) return [];
 
     return prisma.notification.createManyAndReturn({
