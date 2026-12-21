@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useRef, useCallback } from "react";
 import { Bell, CalendarClock, CalendarDays, Zap } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { Popover } from "@/components/ui/Popover";
+import { ask, useLiveCheck } from "@/components/useLiveCheck";
 import { localDate } from "@/lib/cards";
 import { dueText, eventHref, eventText, pageHref, type NotificationData } from "@/lib/notification-text";
 
@@ -16,49 +17,33 @@ interface Notif {
   createdAt: string;
 }
 
-const POLL_EVERY = 60_000;
-const IDLE_AFTER = 5 * 60_000;
+/** O mesmo ritmo da barra lateral, para as duas perguntas saírem juntas. */
+const CHECK_EVERY = 12_000;
 
 export function NotificationBell() {
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  /** A versão da lista que a tela tem; null antes da primeira busca. */
+  const version = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/notifications");
-    if (res.ok) setNotifs(await res.json());
+    const res = await fetch("/api/notifications").catch(() => null);
+    const data: Notif[] | null = res?.ok ? await res.json().catch(() => null) : null;
+    if (!data) return false;
+    setNotifs(data);
+    version.current = res?.headers.get("X-Notifications-Version") ?? "";
+    return true;
   }, []);
 
-  // Consulta a cada minuto só enquanto alguém usa a aba. Aba escondida ou parada há 5 minutos não
-  // consulta, para o banco (Neon) poder hibernar. Ao voltar, atualiza na hora.
-  useEffect(() => {
-    let lastActivity = Date.now();
-    let lastLoad = Date.now();
-    const refresh = () => { lastLoad = Date.now(); load(); };
-    const idle = () => document.hidden || Date.now() - lastActivity > IDLE_AFTER;
-
-    function onActivity() {
-      const wasIdle = Date.now() - lastActivity > IDLE_AFTER;
-      lastActivity = Date.now();
-      if (wasIdle && Date.now() - lastLoad > POLL_EVERY) refresh();
-    }
-    function onVisible() {
-      if (document.hidden) return;
-      lastActivity = Date.now();
-      if (Date.now() - lastLoad > POLL_EVERY) refresh();
-    }
-
-    refresh();
-    const timer = setInterval(() => { if (!idle()) refresh(); }, POLL_EVERY);
-    const events = ["pointerdown", "pointermove", "keydown", "wheel", "focus"] as const;
-    events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }));
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(timer);
-      events.forEach((e) => window.removeEventListener(e, onActivity));
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [load]);
+  // Pergunta junto com o resto da tela se há aviso novo, e só então busca a lista. Aba escondida ou
+  // parada não pergunta, e sem mudanças as perguntas se espaçam (useLiveCheck).
+  useLiveCheck("notifications", CHECK_EVERY, async () => {
+    if (version.current === null) return load();
+    const changed = await ask({ kind: "notifications", since: version.current });
+    if (changed !== true) return changed === false;
+    return load();
+  });
 
   async function markAllRead() {
     await fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
@@ -80,7 +65,7 @@ export function NotificationBell() {
     <div ref={ref} className="relative">
       <button
         aria-label="Notificações"
-        onClick={() => { setOpen((v) => !v); if (!open) load(); }}
+        onClick={() => { setOpen((v) => !v); if (!open) void load(); }}
         className="relative flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
       >
         <Bell className="h-4 w-4" />

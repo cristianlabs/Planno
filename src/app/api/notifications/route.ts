@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { reportError } from "@/lib/error-alerts";
+import { notificationsState } from "@/lib/live";
 import { prisma } from "@/lib/prisma";
 import { pushLater } from "@/lib/push";
 import { remindersFor } from "@/lib/reminders";
@@ -32,6 +33,8 @@ export async function GET() {
     else pushLater(created.events);
   }
 
+  // A versão vem antes da lista: um aviso que chegue no meio faz a próxima pergunta ao vivo buscar de novo.
+  const { version } = await notificationsState(session.user.id);
   const notifications = await prisma.notification.findMany({
     where: { userId: session.user.id },
     orderBy: { createdAt: "desc" },
@@ -47,7 +50,9 @@ export async function GET() {
       : (await prisma.databaseRow.findMany({ where: { id: { in: rowIds }, deletedAt: { not: null } }, select: { id: true } })).map((r) => r.id)
   );
 
-  return Response.json(notifications.filter((n) => !trashed.has(rowIdOf(n.data) ?? "")).slice(0, MAX_SHOWN));
+  return Response.json(notifications.filter((n) => !trashed.has(rowIdOf(n.data) ?? "")).slice(0, MAX_SHOWN), {
+    headers: { "X-Notifications-Version": version },
+  });
 }
 
 export async function PATCH(req: Request) {

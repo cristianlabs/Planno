@@ -4,6 +4,7 @@ import * as content from "@/app/api/pages/[pageId]/content/route";
 import * as comments from "@/app/api/pages/[pageId]/comments/route";
 import * as pages from "@/app/api/pages/route";
 import * as database from "@/app/api/databases/[dbId]/route";
+import * as notifications from "@/app/api/notifications/route";
 import { commentsVersion } from "@/lib/comments-version";
 import type { LiveQuestion } from "@/lib/live";
 import { prisma } from "@/lib/prisma";
@@ -80,5 +81,37 @@ describe("perguntas ao vivo", () => {
         expect(await askAll([{ kind: "senha" } as unknown as LiveQuestion])).toBe(422);
         loginAs(null);
         expect(await askAll([one])).toBe(401);
+    });
+
+    it("diz quando o sino tem aviso novo, lido em outra aba ou lembrete para criar", async () => {
+        const bell = async () => {
+            const res = await notifications.GET();
+            return { list: (await res.json()) as unknown[], version: res.headers.get("X-Notifications-Version")! };
+        };
+        const first = await bell();
+        expect(first.list).toEqual([]);
+        expect(await askAll([{ kind: "notifications", since: first.version }])).toEqual([false]);
+
+        // Um aviso novo para a Ana muda a resposta; um para a Bia, não.
+        const bia = await makeUser("Bia");
+        await prisma.notification.create({ data: { userId: bia.user.id, type: "MENTION", data: {} } });
+        expect(await askAll([{ kind: "notifications", since: first.version }])).toEqual([false]);
+        const created = await prisma.notification.create({ data: { userId: ana.user.id, type: "MENTION", data: {} } });
+        expect(await askAll([{ kind: "notifications", since: first.version }])).toEqual([true]);
+
+        const second = await bell();
+        expect(second.list).toHaveLength(1);
+        expect(await askAll([{ kind: "notifications", since: second.version }])).toEqual([false]);
+
+        // Marcado como lido em outra aba.
+        await prisma.notification.update({ where: { id: created.id }, data: { read: true } });
+        expect(await askAll([{ kind: "notifications", since: second.version }])).toEqual([true]);
+        const third = await bell();
+
+        // Chegou a hora de um lembrete: a tela busca a lista, e a rota do sino cria os avisos.
+        await prisma.user.update({ where: { id: ana.user.id }, data: { remindersCheckAt: new Date(Date.now() - 1000) } });
+        expect(await askAll([{ kind: "notifications", since: third.version }])).toEqual([true]);
+        await bell();
+        expect(await askAll([{ kind: "notifications", since: (await bell()).version }])).toEqual([false]);
     });
 });

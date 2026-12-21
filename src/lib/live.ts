@@ -20,6 +20,8 @@ export const liveQuestionSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("pages"), workspaceId: z.string().max(100), since: z.string().max(100) }),
     /** Quadro inteiro. */
     z.object({ kind: z.literal("board"), dbId: z.string().max(100), since: z.string().max(100) }),
+    /** Avisos do sino de quem pergunta. */
+    z.object({ kind: z.literal("notifications"), since: z.string().max(100) }),
 ]);
 export type LiveQuestion = z.infer<typeof liveQuestionSchema>;
 
@@ -67,6 +69,21 @@ export async function workspacePages(workspaceId: string, userId: string) {
     return { list, version: createHash("sha256").update(JSON.stringify(list)).digest("base64url") };
 }
 
+/**
+ * Versão dos avisos da pessoa: quantos há, quantos não lidos e o mais novo. `due`: está na hora de
+ * criar avisos de prazo ou lembretes de evento, o que só a rota do sino faz; a tela então busca a lista.
+ */
+export async function notificationsState(userId: string, now = new Date()) {
+    const [groups, user] = await Promise.all([
+        prisma.notification.groupBy({ by: ["read"], where: { userId }, _count: { _all: true }, _max: { createdAt: true } }),
+        prisma.user.findUnique({ where: { id: userId }, select: { remindersCheckAt: true } }),
+    ]);
+    const count = (read: boolean) => groups.find((g) => g.read === read)?._count._all ?? 0;
+    const latest = Math.max(0, ...groups.map((g) => g._max.createdAt?.getTime() ?? 0));
+    const checkAt = user?.remindersCheckAt;
+    return { version: `${count(false)}-${count(true)}-${latest}`, due: !checkAt || checkAt <= now };
+}
+
 /** Responde as perguntas de uma tela, na mesma ordem. */
 export async function answer(userId: string, questions: LiveQuestion[]): Promise<LiveAnswer[]> {
     const pageIds = [...new Set(questions.flatMap((q) => ("pageId" in q ? [q.pageId] : [])))];
@@ -109,6 +126,10 @@ export async function answer(userId: string, questions: LiveQuestion[]): Promise
                 case "board": {
                     const board = boardById.get(q.dbId);
                     return board ? String(board.version) !== q.since : null;
+                }
+                case "notifications": {
+                    const state = await notificationsState(userId);
+                    return state.due || state.version !== q.since;
                 }
             }
         })
