@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["gru1"],
   "buildCommand": "npm run build && if [ \"$VERCEL_ENV\" = production ]; then npm run db:deploy; fi",
   "crons": [
     {
