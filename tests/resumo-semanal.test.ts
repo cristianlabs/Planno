@@ -88,7 +88,7 @@ describe("conteúdo do e-mail", () => {
         await board.card("De outra pessoa", "2026-12-08", { people: [] });
         await board.card("Ideia solta", null);
 
-        expect((await fire()).json).toEqual({ sent: 1, nothingToSend: 0, failed: 0 });
+        expect((await fire()).json).toEqual({ sent: 1, nothingToSend: 0, failed: 0, continues: false });
         expect(mails()).toHaveLength(1);
         const mail = mails()[0];
         expect(mail.to).toBe(ana.user.email);
@@ -264,7 +264,7 @@ describe("o proprietário tira um card do resumo", () => {
         const c = await board.card("Único", "2026-12-08");
         loginAs(ana.user);
         await call(row.PATCH, { method: "PATCH", params: { dbId: board.db.id, rowId: c.id }, body: { hiddenFromDigest: true } });
-        expect((await fire()).json).toEqual({ sent: 0, nothingToSend: 1, failed: 0 });
+        expect((await fire()).json).toEqual({ sent: 0, nothingToSend: 1, failed: 0, continues: false });
     });
 });
 
@@ -333,7 +333,7 @@ describe("envio", () => {
     });
 
     it("quem não tem nada pendente não recebe e-mail vazio", async () => {
-        expect((await fire()).json).toEqual({ sent: 0, nothingToSend: 1, failed: 0 });
+        expect((await fire()).json).toEqual({ sent: 0, nothingToSend: 1, failed: 0, continues: false });
         expect(mails()).toEqual([]);
     });
 
@@ -341,11 +341,11 @@ describe("envio", () => {
         await (await makeTaskBoard(ana.workspace.id, ana.user)).card("Tarefa", "2026-12-08");
         vi.mocked(sendMail).mockRejectedValueOnce(new Error("SMTP fora do ar"));
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
-        expect((await fire()).json).toEqual({ sent: 0, nothingToSend: 0, failed: 1 });
+        expect((await fire()).json).toEqual({ sent: 0, nothingToSend: 0, failed: 1, continues: false });
         expect(error).toHaveBeenCalled();
         error.mockRestore();
 
-        expect((await fire()).json).toEqual({ sent: 1, nothingToSend: 0, failed: 0 });
+        expect((await fire()).json).toEqual({ sent: 1, nothingToSend: 0, failed: 0, continues: false });
         expect(mails()).toHaveLength(1);
     });
 });

@@ -1,4 +1,5 @@
 import { appLink } from "@/lib/app-url";
+import { inBatches } from "@/lib/cron";
 import { localDate } from "@/lib/cards";
 import { sendMail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
@@ -7,6 +8,8 @@ import { openTasks } from "@/lib/tasks";
 /** Mais que isso num grupo vira "e mais N", para o e-mail não ficar enorme. */
 const MAX_PER_GROUP = 25;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** E-mails enviados ao mesmo tempo. Mais que isso, alguns servidores de e-mail começam a recusar. */
+const AT_ONCE = 5;
 export const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
 type Task = Awaited<ReturnType<typeof openTasks>>[number];
@@ -107,15 +110,18 @@ ${g.tasks.length > MAX_PER_GROUP ? `<li style="color:#737373">e mais ${g.tasks.l
  * proprietário marcou, que não desligou o resumo no Perfil e que tem cards pendentes.
  * Cada pessoa recebe no máximo um resumo por workspace por semana, mesmo com o disparo repetido
  * ou com o proprietário trocando o dia no meio da semana.
+ *
+ * Começa depois do membro `after` e, se o tempo da rotina acabar, devolve em `next` de onde continuar.
  */
-export async function sendDigests() {
+export async function sendDigests({ after = null as string | null, startedAt = performance.now() } = {}) {
     const { weekday } = digestPeriod();
     const notThisWeek = {
         OR: [{ lastDigestAt: null }, { lastDigestAt: { lt: new Date(startOfToday().getTime() - 6 * DAY_MS) } }],
     };
     const recipients = { receivesDigest: true, workspace: { digestDay: weekday }, user: { weeklyDigest: true }, ...notThisWeek };
     const members = await prisma.workspaceMember.findMany({
-        where: recipients,
+        where: { ...recipients, ...(after && { id: { gt: after } }) },
+        orderBy: { id: "asc" },
         select: {
             id: true,
             userId: true,
@@ -126,27 +132,31 @@ export async function sendDigests() {
     });
 
     const result = { sent: 0, nothingToSend: 0, failed: 0 };
-    for (const member of members) {
-        const digest = await buildDigest(member.userId, member.workspace.id);
-        if (!digest) {
-            result.nothingToSend++;
-            continue;
-        }
-        // Marca antes de enviar: dois disparos ao mesmo tempo não mandam o e-mail duas vezes.
-        const claimed = await prisma.workspaceMember.updateMany({
-            where: { id: member.id, ...recipients },
-            data: { lastDigestAt: new Date() },
-        });
-        if (claimed.count === 0) continue;
+    const next = await inBatches(members, AT_ONCE, async (member) => {
         try {
-            await sendMail({ to: member.user.email, ...digestMail(member.user.name, member.workspace.name, digest) });
-            result.sent++;
+            const digest = await buildDigest(member.userId, member.workspace.id);
+            if (!digest) {
+                result.nothingToSend++;
+                return;
+            }
+            // Marca antes de enviar: dois disparos ao mesmo tempo não mandam o e-mail duas vezes.
+            const claimed = await prisma.workspaceMember.updateMany({
+                where: { id: member.id, ...recipients },
+                data: { lastDigestAt: new Date() },
+            });
+            if (claimed.count === 0) return;
+            try {
+                await sendMail({ to: member.user.email, ...digestMail(member.user.name, member.workspace.name, digest) });
+                result.sent++;
+            } catch (e) {
+                // Desfaz a marca, para um novo disparo hoje tentar de novo.
+                await prisma.workspaceMember.update({ where: { id: member.id }, data: { lastDigestAt: member.lastDigestAt } });
+                throw e;
+            }
         } catch (e) {
             console.error(`Falha ao enviar o resumo do workspace ${member.workspace.id} para ${member.userId}:`, e);
-            // Desfaz a marca, para um novo disparo hoje tentar de novo.
-            await prisma.workspaceMember.update({ where: { id: member.id }, data: { lastDigestAt: member.lastDigestAt } });
             result.failed++;
         }
-    }
-    return result;
+    }, startedAt);
+    return { ...result, next };
 }

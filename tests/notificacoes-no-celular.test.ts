@@ -200,7 +200,7 @@ describe("agendador de prazos e eventos", () => {
     it("avisa do prazo uma vez só, a partir das 8h, e o sino não repete", async () => {
         await dueCards(["2026-12-10", "2026-12-11", "2026-12-20"]);
         at("00:05");
-        expect((await fire()).json).toEqual({ people: 1, created: 0, failed: 0 });
+        expect((await fire()).json).toEqual({ people: 1, created: 0, failed: 0, continues: false });
         at("08:00");
         expect((await fire()).json.created).toBe(2);
         await fire();
