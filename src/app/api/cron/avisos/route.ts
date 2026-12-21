@@ -4,6 +4,7 @@ import { reportError } from "@/lib/error-alerts";
 import { createEventReminders } from "@/lib/event-reminders";
 import { prisma } from "@/lib/prisma";
 import { sendPush } from "@/lib/push";
+import { runOverdueAutomations } from "@/lib/run-automations";
 
 export const maxDuration = 60;
 
@@ -16,7 +17,8 @@ const AT_ONCE = 10;
  * Cria os avisos de prazo e os lembretes de evento de quem ligou as notificações em algum aparelho,
  * e os envia. Sem isto, eles só seriam criados quando a pessoa abrisse o app. Pode ser chamado a
  * qualquer intervalo: cada aviso sai uma vez só. Quanto mais frequente, mais pontual o lembrete.
- * Com muita gente, continua em outras rodadas (veja `runCron`).
+ * Com muita gente, continua em outras rodadas (veja `runCron`). Na primeira rodada, roda também as
+ * automações de prazo vencido dos quadros.
  */
 export function GET(req: Request) {
     return runCron(req, "os avisos do celular não foram enviados", async (after) => {
@@ -30,7 +32,14 @@ export function GET(req: Request) {
             orderBy: { id: "asc" },
         });
 
-        const result = { people: 0, created: 0, failed: 0 };
+        // Uma vez por chamada, antes das pessoas: os avisos que as automações criam já saem agora.
+        const overdue = after ? null : await runOverdueAutomations().catch(async (e) => {
+            console.error("Falha nas automações de prazo:", e);
+            await reportError(e, { where: "rodar as automações de prazo" });
+            return null;
+        });
+        if (overdue?.failed) await reportError(new Error(`${overdue.failed} cards falharam nas automações de prazo`), { where: "rodar as automações de prazo" });
+        const result = { people: 0, created: 0, failed: 0, ...(overdue?.cards && { automations: overdue }) };
         const next = await inBatches(users, AT_ONCE, async ({ id }) => {
             result.people++;
             try {

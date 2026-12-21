@@ -57,7 +57,11 @@ export function CardHistory({ dbId, rowId, version }: CardHistoryProps) {
                                 <li key={item.id} className="relative py-1.5 pl-4 text-sm">
                                     <span className="absolute -left-[4.5px] top-3 h-2 w-2 rounded-full bg-neutral-300 dark:bg-neutral-600" />
                                     <p className="break-words text-neutral-600 dark:text-neutral-300">
-                                        <span className="font-medium text-neutral-800 dark:text-neutral-100">{item.actor?.name ?? "Conta excluída"}</span>{" "}
+                                        {typeof item.data.automation === "string" ? (
+                                            <span title={item.data.automation} className="font-medium text-violet-700 dark:text-violet-300">Automação</span>
+                                        ) : (
+                                            <span className="font-medium text-neutral-800 dark:text-neutral-100">{item.actor?.name ?? "Conta excluída"}</span>
+                                        )}{" "}
                                         {activityText(item)}
                                     </p>
                                     <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString("pt-BR")} className="text-xs text-neutral-400">

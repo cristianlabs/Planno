@@ -35,6 +35,7 @@ export function pushMessage({ id, type, data }: CreatedNotification, now = new D
     if (type === "EVENT" && d.eventId && d.startAt)
         return message(d.body ?? "Evento", eventText(d.startAt, d.allDay ?? false, { timeZone: TIME_ZONE, relative: false }, now), eventHref(d.eventId, d.startAt, TIME_ZONE));
     if (type === "DUE" && d.due) return message(d.body ?? "Card", `${dueText(d.due)} · ${page}`, pageHref(d));
+    if (type === "AUTOMATION") return message(d.body ?? "Card", [d.event, page].filter(Boolean).join(" · "), pageHref(d));
     const what = type === "ASSIGNED" ? "atribuiu um card a você" : "mencionou você";
     return message(`${d.authorName ?? "Alguém"} ${what}`, [d.body, page].filter(Boolean).join(" · "), pageHref(d));
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Bell, CalendarClock, CalendarDays } from "lucide-react";
+import { Bell, CalendarClock, CalendarDays, Zap } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { Popover } from "@/components/ui/Popover";
@@ -132,6 +132,10 @@ export function NotificationBell() {
                         )}
                       />
                     </div>
+                  ) : n.type === "AUTOMATION" ? (
+                    <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-100 dark:bg-violet-900">
+                      <Zap className="h-3 w-3 text-violet-600 dark:text-violet-400" />
+                    </div>
                   ) : (
                     <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900">
                       <Bell className="h-3 w-3 text-blue-600 dark:text-blue-400" />
@@ -157,7 +161,7 @@ export function NotificationBell() {
                           </span>
                         )}
                       </p>
-                    ) : n.type === "DUE" && n.data.due ? (
+                    ) : (n.type === "DUE" && n.data.due) || n.type === "AUTOMATION" ? (
                       <p className="text-xs text-neutral-700 dark:text-neutral-300">
                         <Link
                           href={pageHref(n.data)}
@@ -166,7 +170,7 @@ export function NotificationBell() {
                         >
                           {n.data.body}
                         </Link>{" "}
-                        {dueText(n.data.due)}
+                        {n.type === "DUE" && n.data.due ? dueText(n.data.due) : n.data.event}
                         {n.data.pageTitle && <span className="text-neutral-400"> · {n.data.pageTitle}</span>}
                       </p>
                     ) : (

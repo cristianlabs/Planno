@@ -2,11 +2,15 @@ import { auth } from "@/lib/auth";
 import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import type { DbProperty } from "@/types/database";
 import { z } from "zod";
 import { CELL_TOO_LARGE, MAX_CELL_BYTES } from "@/lib/limits";
 import { renumberRows as renumber } from "@/lib/duplicate";
 import { statusChanged } from "@/lib/repeat-card";
 import { peopleOf, recordActivity, recordValueChange } from "@/lib/card-history";
+import { statusProperty } from "@/lib/automations";
+import { pushLater } from "@/lib/push";
+import { runAutomations, type AutomationEvent } from "@/lib/run-automations";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
@@ -63,7 +67,7 @@ async function getDatabase(dbId: string, userId: string) {
         where: { id: dbId },
         include: {
             page: { include: { workspace: { include: { members: { where: { userId } } } } } },
-            properties: { select: { id: true, name: true, type: true, config: true } },
+            properties: { select: { id: true, name: true, type: true, order: true, config: true } },
         },
     });
     return { db, member: db?.page.workspace.members[0] ?? null };
@@ -87,7 +91,12 @@ export async function POST(req: Request, { params }: Ctx) {
     const last = await prisma.databaseRow.findFirst({
         where: { databaseId: dbId }, orderBy: { order: "desc" }, select: { order: true },
     });
-    const row = await prisma.$transaction(async (tx) => {
+    // Criado já numa coluna (o "+" no pé dela) também conta como entrar nela.
+    const status = statusProperty(db.properties as DbProperty[]);
+    const column = values.find((v) => v.propertyId === status?.id)?.value;
+    const events: AutomationEvent[] = [{ type: "CREATED" }, ...(column ? [{ type: "ENTERED" as const, optionId: column }] : [])];
+
+    const { row, notifications } = await prisma.$transaction(async (tx) => {
         const created = await tx.databaseRow.create({
             data: {
                 databaseId: dbId,
@@ -97,10 +106,16 @@ export async function POST(req: Request, { params }: Ctx) {
             include: { values: true },
         });
         await recordActivity(tx, created.id, session.user.id, "CREATED");
+        const automations = await runAutomations(tx, { databaseId: dbId, rowId: created.id, actorId: session.user.id, events });
         await boardChanged(tx, dbId);
-        return created;
+        // Com o que as automações preencheram.
+        const row = automations.changed
+            ? await tx.databaseRow.findUniqueOrThrow({ where: { id: created.id }, include: { values: true } })
+            : created;
+        return { row, notifications: automations.notifications };
     });
 
+    pushLater(notifications);
     return Response.json(row, { status: 201 });
 }
 
@@ -125,7 +140,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!row || !property) return Response.json({ error: "Não encontrado" }, { status: 404 });
     const people = property.type === "PERSON" ? await peopleOf(prisma, dbId) : new Map<string, string>();
 
-    const { order, repeat } = await prisma.$transaction(async (tx) => {
+    const before = row.values[0]?.value ?? null;
+    const entered = value !== null && value !== before && statusProperty(db.properties as DbProperty[])?.id === propertyId;
+    const { order, repeat, automated, notifications } = await prisma.$transaction(async (tx) => {
         await recordValueChange(tx, rowId, session.user.id, property, row.values[0]?.value ?? null, value, people);
         await tx.databaseValue.upsert({
             where: { rowId_propertyId: { rowId, propertyId } },
@@ -139,10 +156,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
         }
         if (position !== undefined && position !== null)
             await tx.databaseRow.update({ where: { id: rowId }, data: { order: position } });
-        const repeat = await statusChanged(tx, dbId, rowId, session.user.id, propertyId, row.values[0]?.value ?? null, value);
+        const repeat = await statusChanged(tx, dbId, rowId, session.user.id, propertyId, before, value);
+        const automations = entered
+            ? await runAutomations(tx, { databaseId: dbId, rowId, actorId: session.user.id, events: [{ type: "ENTERED", optionId: value }] })
+            : null;
         await boardChanged(tx, dbId);
-        return { order: position ?? undefined, repeat };
+        return { order: position ?? undefined, repeat, automated: automations?.changed ?? false, notifications: automations?.notifications ?? [] };
     });
 
-    return Response.json({ ok: true, order, repeat });
+    pushLater(notifications);
+    return Response.json({ ok: true, order, repeat, automated });
 }

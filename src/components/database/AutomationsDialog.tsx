@@ -1,0 +1,244 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Trash2, X, Zap } from "lucide-react";
+import {
+    ACTION_TYPES, automationProblem, automationText, MAX_AUTOMATIONS, statusProperty,
+    type Automation, type AutomationAction, type AutomationTrigger,
+} from "@/lib/automations";
+import { Button } from "@/components/ui/Button";
+import type { DatabaseController } from "./useDatabase";
+
+/** As ações como a pessoa escolhe: marcar e desmarcar são duas escolhas da mesma ação. */
+type ActionKind = "SET_OPTION" | "SET_TODAY" | "CLEAR" | "CHECK_ON" | "CHECK_OFF" | "ASSIGN" | "NOTIFY";
+
+const ACTION_LABELS: Record<ActionKind, string> = {
+    SET_OPTION: "Mudar um campo de seleção (mover de coluna)",
+    SET_TODAY: "Preencher uma data com hoje",
+    CLEAR: "Limpar uma data ou um campo de pessoa",
+    CHECK_ON: "Marcar uma caixa",
+    CHECK_OFF: "Desmarcar uma caixa",
+    ASSIGN: "Pôr uma pessoa num campo de pessoa",
+    NOTIFY: "Avisar os responsáveis",
+};
+
+const FIELD_TYPES = (kind: ActionKind) =>
+    kind === "NOTIFY" ? [] : ACTION_TYPES[kind === "CHECK_ON" || kind === "CHECK_OFF" ? "CHECK" : kind];
+
+const selectClass = "w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900";
+
+interface AutomationsDialogProps {
+    db: DatabaseController;
+    onClose: () => void;
+}
+
+/** Lista as automações do quadro, liga, desliga e exclui, e cria novas. */
+export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
+    const { properties, people } = db;
+    const [list, setList] = useState<Automation[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const url = `/api/databases/${db.id}/automations`;
+
+    const status = statusProperty(properties);
+    const columns = status?.config?.options ?? [];
+    const [triggerType, setTriggerType] = useState<AutomationTrigger["type"]>(status ? "ENTERED" : "CREATED");
+    const [triggerOption, setTriggerOption] = useState(columns.at(-1)?.id ?? "");
+    const [kind, setKind] = useState<ActionKind>("SET_TODAY");
+    const [fieldId, setFieldId] = useState("");
+    const [valueId, setValueId] = useState("");
+
+    useEffect(() => { dialogRef.current?.focus(); }, []);
+    useEffect(() => {
+        function onKeyDown(e: KeyboardEvent) {
+            if (e.key === "Escape" && !e.defaultPrevented) onClose();
+        }
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [onClose]);
+
+    useEffect(() => {
+        let stopped = false;
+        fetch(url)
+            .then((r) => (r.ok ? r.json() : Promise.reject()))
+            .then((data: Automation[]) => { if (!stopped) setList(data); })
+            .catch(() => { if (!stopped) setError("Não foi possível carregar as automações."); });
+        return () => { stopped = true; };
+    }, [url]);
+
+    // Campo e valor seguem a ação escolhida: se o escolhido não serve mais, vale o primeiro que serve.
+    const fields = properties.filter((p) => FIELD_TYPES(kind).includes(p.type));
+    const field = fields.find((p) => p.id === fieldId) ?? fields[0];
+    const values = kind === "SET_OPTION" ? (field?.config?.options ?? []) : kind === "ASSIGN" ? people : [];
+    const value = values.find((v) => v.id === valueId) ?? values[0];
+    const kinds = (Object.keys(ACTION_LABELS) as ActionKind[]).filter((k) => k === "NOTIFY" || properties.some((p) => FIELD_TYPES(k).includes(p.type)));
+
+    const trigger: AutomationTrigger = triggerType === "ENTERED" ? { type: "ENTERED", optionId: triggerOption || (columns[0]?.id ?? "") } : { type: triggerType };
+    const action: AutomationAction | null =
+        kind === "NOTIFY" ? { type: "NOTIFY" }
+        : !field ? null
+        : kind === "SET_TODAY" || kind === "CLEAR" ? { type: kind, propertyId: field.id }
+        : kind === "CHECK_ON" || kind === "CHECK_OFF" ? { type: "CHECK", propertyId: field.id, checked: kind === "CHECK_ON" }
+        : !value ? null
+        : kind === "SET_OPTION" ? { type: "SET_OPTION", propertyId: field.id, optionId: value.id }
+        : { type: "ASSIGN", propertyId: field.id, userId: value.id };
+    const problem = action ? automationProblem(trigger, action, properties, people) : "Escolha o campo e o valor.";
+
+    async function request(path: string, method: string, body?: unknown) {
+        setBusy(true);
+        setError(null);
+        const res = await fetch(path, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        }).catch(() => null);
+        setBusy(false);
+        const data = await res?.json().catch(() => null);
+        if (!res?.ok) {
+            setError(data?.error ?? "Não foi possível salvar. Confira a conexão e tente de novo.");
+            return null;
+        }
+        return data;
+    }
+
+    async function create() {
+        if (!action || problem) return;
+        const created: Automation | null = await request(url, "POST", { trigger, action });
+        if (created) setList((prev) => [...(prev ?? []), created]);
+    }
+
+    async function toggle(rule: Automation) {
+        const saved: Automation | null = await request(`${url}/${rule.id}`, "PATCH", { enabled: !rule.enabled });
+        if (saved) setList((prev) => prev?.map((r) => (r.id === rule.id ? saved : r)) ?? null);
+    }
+
+    async function remove(rule: Automation) {
+        if (!confirm(`Excluir a automação "${automationText(rule, properties, people)}"?`)) return;
+        if (await request(`${url}/${rule.id}`, "DELETE")) setList((prev) => prev?.filter((r) => r.id !== rule.id) ?? null);
+    }
+
+    const full = (list?.length ?? 0) >= MAX_AUTOMATIONS;
+
+    return createPortal(
+        <div
+            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 backdrop-blur-sm sm:p-4 sm:pt-[10vh]"
+            onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+        >
+            <div
+                ref={dialogRef}
+                tabIndex={-1}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Automações do quadro"
+                className="min-h-full w-full max-w-2xl bg-white p-4 outline-none dark:bg-neutral-900 sm:min-h-0 sm:rounded-2xl sm:border sm:border-neutral-200 sm:p-5 sm:shadow-2xl sm:dark:border-neutral-700"
+            >
+                <div className="mb-1 flex items-center justify-between">
+                    <h2 className="flex items-center gap-2 text-base font-semibold"><Zap className="h-4 w-4 text-violet-600" />Automações</h2>
+                    <button onClick={onClose} aria-label="Fechar" className="rounded-lg p-2.5 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 sm:p-1.5">
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+                <p className="mb-4 text-xs text-neutral-500">
+                    O quadro faz mudanças sozinho quando algo acontece com um card, para todos do workspace. As automações agem na ordem
+                    da lista, e o que uma delas muda não dispara outras. O prazo vencido é conferido todo dia às 8h.
+                </p>
+
+                {list === null && !error && <p className="text-sm text-neutral-400">Carregando…</p>}
+                {list?.length === 0 && <p className="text-sm text-neutral-500">Nenhuma automação ainda. Crie a primeira abaixo.</p>}
+                {list && list.length > 0 && (
+                    <ul className="divide-y divide-neutral-100 border-y border-neutral-100 dark:divide-neutral-800 dark:border-neutral-800">
+                        {list.map((rule) => {
+                            const broken = automationProblem(rule.trigger, rule.action, properties, people);
+                            return (
+                                <li key={rule.id} className="flex items-start gap-3 py-2.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={rule.enabled}
+                                        disabled={busy}
+                                        onChange={() => toggle(rule)}
+                                        aria-label={rule.enabled ? "Desligar a automação" : "Ligar a automação"}
+                                        title={rule.enabled ? "Ligada" : "Desligada"}
+                                        className="mt-0.5 h-4 w-4 shrink-0 accent-violet-600"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                        <p className={rule.enabled ? "break-words text-sm" : "break-words text-sm text-neutral-400 line-through"}>
+                                            {automationText(rule, properties, people)}.
+                                        </p>
+                                        {broken && <p className="text-xs text-amber-700 dark:text-amber-400">Não age: {broken}</p>}
+                                    </div>
+                                    <button
+                                        onClick={() => remove(rule)}
+                                        disabled={busy}
+                                        aria-label="Excluir a automação"
+                                        className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 disabled:opacity-40 dark:hover:bg-neutral-800"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+
+                <fieldset disabled={busy || full || list === null} className="mt-5 rounded-xl border border-neutral-200 p-3 dark:border-neutral-700">
+                    <legend className="px-1 text-sm font-medium">Nova automação</legend>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                            Quando
+                            <select value={triggerType} onChange={(e) => setTriggerType(e.target.value as AutomationTrigger["type"])} className={selectClass}>
+                                {status && <option value="ENTERED">Um card entrar numa coluna</option>}
+                                <option value="CREATED">Um card for criado</option>
+                                <option value="OVERDUE">O prazo de um card vencer</option>
+                            </select>
+                        </label>
+                        {triggerType === "ENTERED" && (
+                            <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                Coluna
+                                <select value={trigger.type === "ENTERED" ? trigger.optionId : ""} onChange={(e) => setTriggerOption(e.target.value)} className={selectClass}>
+                                    {columns.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                                </select>
+                            </label>
+                        )}
+                        <label className="flex flex-col gap-1 text-xs text-neutral-500 sm:col-start-1">
+                            Então
+                            <select value={kind} onChange={(e) => setKind(e.target.value as ActionKind)} className={selectClass}>
+                                {kinds.map((k) => <option key={k} value={k}>{ACTION_LABELS[k]}</option>)}
+                            </select>
+                        </label>
+                        {kind !== "NOTIFY" && (
+                            <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                Campo
+                                <select value={field?.id ?? ""} onChange={(e) => setFieldId(e.target.value)} className={selectClass}>
+                                    {fields.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === status?.id ? " (colunas)" : ""}</option>)}
+                                </select>
+                            </label>
+                        )}
+                        {(kind === "SET_OPTION" || kind === "ASSIGN") && (
+                            <label className="flex flex-col gap-1 text-xs text-neutral-500 sm:col-start-2">
+                                {kind === "SET_OPTION" ? "Opção" : "Pessoa"}
+                                <select value={value?.id ?? ""} onChange={(e) => setValueId(e.target.value)} className={selectClass}>
+                                    {values.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                </select>
+                            </label>
+                        )}
+                    </div>
+                    {action && !problem && (
+                        <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950 dark:text-violet-200">
+                            {automationText({ trigger, action }, properties, people)}.
+                        </p>
+                    )}
+                    {problem && <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">{problem}</p>}
+                    {kind === "NOTIFY" && <p className="mt-2 text-xs text-neutral-500">Avisa no sino quem está nos campos de pessoa do card, menos quem fez a mudança.</p>}
+                    <div className="mt-3 flex justify-end">
+                        <Button size="sm" onClick={create} disabled={!action || !!problem} loading={busy}>Criar automação</Button>
+                    </div>
+                </fieldset>
+                {full && <p className="mt-2 text-xs text-neutral-500">O quadro já tem {MAX_AUTOMATIONS} automações, o máximo.</p>}
+                {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+            </div>
+        </div>,
+        document.body
+    );
+}

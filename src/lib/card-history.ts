@@ -41,7 +41,7 @@ export interface ValueChange {
 export const clip = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text);
 
 /** Grava uma linha no histórico do card. */
-export function recordActivity(db: Db, rowId: string, actorId: string, type: CardActivityType, data: Prisma.InputJsonObject = {}) {
+export function recordActivity(db: Db, rowId: string, actorId: string | null, type: CardActivityType, data: Prisma.InputJsonObject = {}) {
     return db.cardActivity.create({ data: { rowId, actorId, type, data } });
 }
 
@@ -64,16 +64,17 @@ export async function peopleOf(db: Db, databaseId: string) {
  * Registra a troca de valor de um campo. Nada é gravado se o texto não mudou (salvar o mesmo
  * valor, ou um responsável que não é membro). Num campo digitado, se a última linha do card for a
  * mesma pessoa editando o mesmo campo há pouco, ela é atualizada; e some se o texto voltou ao de antes.
+ * Mudança de uma automação: `actorId` vazio e `automation` com a regra, numa linha própria.
  */
 export async function recordValueChange(
     db: Db,
     rowId: string,
-    actorId: string,
+    actorId: string | null,
     property: { id: string; name: string; type: string; config: unknown },
     before: unknown,
     after: unknown,
     people: ReadonlyMap<string, string>,
-    now = new Date()
+    { automation, now = new Date() }: { automation?: string; now?: Date } = {}
 ) {
     // Compara o texto inteiro: numa descrição longa, a mudança pode estar depois do corte.
     const fullTo = cellText(property, after, people);
@@ -81,7 +82,7 @@ export async function recordValueChange(
     const from = clip(cellText(property, before, people));
     const to = clip(fullTo);
 
-    const last = TYPED.has(property.type)
+    const last = TYPED.has(property.type) && !automation
         ? await db.cardActivity.findFirst({ where: { rowId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })
         : null;
     const lastData = last?.data as Partial<ValueChange> | undefined;
@@ -102,5 +103,5 @@ export async function recordValueChange(
     }
 
     const data: ValueChange = { propertyId: property.id, property: property.name, propertyType: property.type, from, to };
-    await db.cardActivity.create({ data: { rowId, actorId, type: "VALUE", data: { ...data }, createdAt: now } });
+    await db.cardActivity.create({ data: { rowId, actorId, type: "VALUE", data: { ...data, ...(automation && { automation }) }, createdAt: now } });
 }

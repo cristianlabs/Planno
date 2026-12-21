@@ -1,0 +1,208 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as automations from "@/app/api/databases/[dbId]/automations/route";
+import * as automation from "@/app/api/databases/[dbId]/automations/[automationId]/route";
+import * as rows from "@/app/api/databases/[dbId]/rows/route";
+import * as values from "@/app/api/databases/[dbId]/values/route";
+import * as cron from "@/app/api/cron/avisos/route";
+import type { AutomationAction, AutomationTrigger } from "@/lib/automations";
+import { activityText } from "@/lib/card-history-text";
+import { localDate } from "@/lib/cards";
+import { prisma } from "@/lib/prisma";
+import { runOverdueAutomations } from "@/lib/run-automations";
+import { addMember, call, flushAfter, loginAs, makeBoard, makeUser } from "./helpers";
+import { state } from "./state";
+
+let ana: Awaited<ReturnType<typeof makeUser>>;
+let bia: Awaited<ReturnType<typeof makeUser>>;
+let board: Awaited<ReturnType<typeof makeBoard>>;
+let due: { id: string };
+let doneAt: { id: string };
+let people: { id: string };
+let checked: { id: string };
+
+beforeEach(async () => {
+    ana = await makeUser("Ana");
+    bia = await makeUser("Bia");
+    await addMember(ana.workspace.id, bia.user);
+    board = await makeBoard(ana.workspace.id, ana.user, 2);
+    const field = (name: string, type: "DATE" | "PERSON" | "CHECKBOX", order: number) =>
+        prisma.databaseProperty.create({ data: { databaseId: board.db.id, name, type, order } });
+    due = await field("Prazo", "DATE", 2);
+    doneAt = await field("Concluído em", "DATE", 3);
+    people = await field("Responsável", "PERSON", 4);
+    checked = await field("Revisado", "CHECKBOX", 5);
+    loginAs(ana.user);
+});
+
+const params = () => ({ dbId: board.db.id });
+const rule = (trigger: AutomationTrigger, action: AutomationAction) =>
+    call(automations.POST, { params: params(), body: { trigger, action } });
+const move = (rowId: string, value: string | null) =>
+    call(rows.PATCH, { method: "PATCH", params: params(), body: { rowId, propertyId: board.status.id, value } });
+const setValue = (rowId: string, propertyId: string, value: unknown) =>
+    call(values.PUT, { method: "PUT", params: params(), body: { rowId, propertyId, value } });
+const valueOf = async (rowId: string, propertyId: string) =>
+    (await prisma.databaseValue.findUnique({ where: { rowId_propertyId: { rowId, propertyId } } }))?.value ?? null;
+
+describe("automações do quadro", () => {
+    it("ao entrar em Feito, preenche a data de conclusão; ao voltar, limpa", async () => {
+        expect((await rule({ type: "ENTERED", optionId: "done" }, { type: "SET_TODAY", propertyId: doneAt.id })).status).toBe(201);
+        await rule({ type: "ENTERED", optionId: "todo" }, { type: "CLEAR", propertyId: doneAt.id });
+        const card = board.rows[0].id;
+
+        const moved = await move(card, "done");
+        expect(moved.json.automated).toBe(true);
+        expect(await valueOf(card, doneAt.id)).toBe(localDate());
+
+        // Pela célula de status, e não arrastando, vale o mesmo.
+        const back = await setValue(card, board.status.id, "todo");
+        expect(back.json.automated).toBe(true);
+        expect(await valueOf(card, doneAt.id)).toBeNull();
+
+        // Mudar outra coisa não dispara nada.
+        expect((await setValue(card, checked.id, true)).json.automated).toBe(false);
+    });
+
+    it("o histórico do card mostra o que foi a automação, e não a pessoa", async () => {
+        await rule({ type: "ENTERED", optionId: "done" }, { type: "SET_TODAY", propertyId: doneAt.id });
+        await move(board.rows[0].id, "done");
+        const history = await prisma.cardActivity.findMany({ where: { rowId: board.rows[0].id }, orderBy: { createdAt: "asc" } });
+        const auto = history.find((h) => (h.data as { propertyId?: string }).propertyId === doneAt.id)!;
+        expect(auto.actorId).toBeNull();
+        expect((auto.data as { automation: string }).automation).toBe("Quando um card entrar em “Feito”, preencher “Concluído em” com a data de hoje");
+        expect(activityText(auto as never)).toMatch(/^definiu Concluído em/);
+    });
+
+    it("card criado: põe a responsável e avisa ela, mas não avisa quem criou", async () => {
+        await rule({ type: "CREATED" }, { type: "ASSIGN", propertyId: people.id, userId: bia.user.id });
+        await rule({ type: "CREATED" }, { type: "ASSIGN", propertyId: people.id, userId: ana.user.id });
+        const created = await call(rows.POST, { params: params(), body: { values: [{ propertyId: board.title.id, value: "Novo" }] } });
+        expect(created.status).toBe(201);
+        // A resposta já vem com o que as automações preencheram.
+        expect(created.json.values.find((v: { propertyId: string }) => v.propertyId === people.id).value).toEqual([bia.user.id, ana.user.id]);
+        const notes = await prisma.notification.findMany();
+        expect(notes.map((n) => [n.userId, n.type, (n.data as { authorName: string }).authorName])).toEqual([[bia.user.id, "ASSIGNED", "Uma automação"]]);
+        await flushAfter();
+    });
+
+    it("card criado já numa coluna conta como entrar nela", async () => {
+        await rule({ type: "ENTERED", optionId: "doing" }, { type: "CHECK", propertyId: checked.id, checked: true });
+        const created = await call(rows.POST, { params: params(), body: { values: [{ propertyId: board.status.id, value: "doing" }] } });
+        expect(await valueOf(created.json.id, checked.id)).toBe(true);
+    });
+
+    it("avisa os responsáveis, menos quem moveu", async () => {
+        await rule({ type: "ENTERED", optionId: "done" }, { type: "NOTIFY" });
+        await setValue(board.rows[0].id, people.id, [ana.user.id, bia.user.id]);
+        await prisma.notification.deleteMany();
+        await move(board.rows[0].id, "done");
+        const notes = await prisma.notification.findMany();
+        expect(notes).toHaveLength(1);
+        expect(notes[0]).toMatchObject({ userId: bia.user.id, type: "AUTOMATION", data: { body: "Card 0", event: "entrou em “Feito”" } });
+        await flushAfter();
+    });
+
+    it("o que uma automação muda não dispara outras", async () => {
+        await rule({ type: "ENTERED", optionId: "doing" }, { type: "SET_OPTION", propertyId: board.status.id, optionId: "done" });
+        await rule({ type: "ENTERED", optionId: "done" }, { type: "CHECK", propertyId: checked.id, checked: true });
+        await move(board.rows[0].id, "doing");
+        expect(await valueOf(board.rows[0].id, board.status.id)).toBe("done");
+        expect(await valueOf(board.rows[0].id, checked.id)).toBeNull();
+    });
+
+    it("mover para Feito por automação conclui o card que se repete", async () => {
+        await prisma.databaseRow.update({ where: { id: board.rows[0].id }, data: { repeat: "WEEKLY" } });
+        await rule({ type: "ENTERED", optionId: "doing" }, { type: "SET_OPTION", propertyId: board.status.id, optionId: "done" });
+        await move(board.rows[0].id, "doing");
+        expect(await prisma.databaseRow.count({ where: { repeatOfId: board.rows[0].id } })).toBe(1);
+    });
+
+    it("automação desligada, ou com o campo excluído, não age", async () => {
+        const off = await rule({ type: "ENTERED", optionId: "done" }, { type: "SET_TODAY", propertyId: doneAt.id });
+        await call(automation.PATCH, { method: "PATCH", params: { ...params(), automationId: off.json.id }, body: { enabled: false } });
+        await rule({ type: "ENTERED", optionId: "done" }, { type: "CHECK", propertyId: checked.id, checked: true });
+        await prisma.databaseProperty.delete({ where: { id: checked.id } });
+        const moved = await move(board.rows[0].id, "done");
+        expect(moved.json.automated).toBe(false);
+        expect(await valueOf(board.rows[0].id, doneAt.id)).toBeNull();
+    });
+
+    it("recusa regras que não servem para o quadro, convidados e mais de 20", async () => {
+        expect((await rule({ type: "ENTERED", optionId: "nada" }, { type: "NOTIFY" })).status).toBe(422);
+        expect((await rule({ type: "CREATED" }, { type: "SET_TODAY", propertyId: checked.id })).json.error).toBe("O campo “Revisado” mudou de tipo.");
+        const outsider = await makeUser("Caio");
+        expect((await rule({ type: "CREATED" }, { type: "ASSIGN", propertyId: people.id, userId: outsider.user.id })).status).toBe(422);
+        // Campo de outro quadro.
+        const other = await makeBoard(ana.workspace.id, ana.user);
+        expect((await rule({ type: "CREATED" }, { type: "SET_OPTION", propertyId: other.status.id, optionId: "done" })).status).toBe(422);
+
+        const guest = await makeUser("Gil");
+        await addMember(ana.workspace.id, guest.user, "GUEST");
+        loginAs(guest.user);
+        expect((await rule({ type: "CREATED" }, { type: "NOTIFY" })).status).toBe(403);
+        expect((await call(automations.GET, { method: "GET", params: params() })).status).toBe(403);
+        loginAs(outsider.user);
+        expect((await call(automations.GET, { method: "GET", params: params() })).status).toBe(404);
+
+        loginAs(ana.user);
+        for (let i = 0; i < 20; i++) expect((await rule({ type: "CREATED" }, { type: "NOTIFY" })).status).toBe(201);
+        expect((await rule({ type: "CREATED" }, { type: "NOTIFY" })).status).toBe(422);
+        expect((await call(automations.GET, { method: "GET", params: params() })).json).toHaveLength(20);
+    });
+
+    it("excluir a automação de outro quadro não funciona", async () => {
+        const mine = await rule({ type: "CREATED" }, { type: "NOTIFY" });
+        const other = await makeBoard(ana.workspace.id, ana.user);
+        const res = await call(automation.DELETE, { method: "DELETE", params: { dbId: other.db.id, automationId: mine.json.id } });
+        expect(res.status).toBe(404);
+        expect(await prisma.boardAutomation.count()).toBe(1);
+    });
+});
+
+describe("automações de prazo vencido", () => {
+    beforeEach(async () => {
+        await rule({ type: "OVERDUE" }, { type: "CHECK", propertyId: checked.id, checked: true });
+        await rule({ type: "OVERDUE" }, { type: "NOTIFY" });
+        await setValue(board.rows[0].id, people.id, [bia.user.id]);
+        await setValue(board.rows[1].id, people.id, [bia.user.id]);
+        await prisma.notification.deleteMany();
+    });
+
+    it("age uma vez por prazo vencido, e de novo se o prazo mudar e vencer", async () => {
+        const [late, done] = board.rows;
+        await setValue(late.id, due.id, localDate(-1));
+        await setValue(done.id, due.id, localDate(-2));
+        await move(done.id, "done");
+
+        expect(await runOverdueAutomations()).toEqual({ cards: 1, notifications: 1, failed: 0 });
+        expect(await valueOf(late.id, checked.id)).toBe(true);
+        expect(await valueOf(done.id, checked.id)).toBeNull();
+        const [note] = await prisma.notification.findMany();
+        expect(note).toMatchObject({ userId: bia.user.id, type: "AUTOMATION", data: { event: `venceu em ${localDate(-1).split("-").reverse().slice(0, 2).join("/")}` } });
+        expect(state.pushes).toEqual([]); // Bia não ligou as notificações no celular.
+
+        // Já agiu: a próxima rotina não repete.
+        expect(await runOverdueAutomations()).toEqual({ cards: 0, notifications: 0, failed: 0 });
+
+        // Prazo adiado, mas que também já passou: age de novo.
+        await setValue(late.id, checked.id, false);
+        await setValue(late.id, due.id, localDate(-3));
+        expect((await runOverdueAutomations()).cards).toBe(1);
+        expect(await valueOf(late.id, checked.id)).toBe(true);
+    });
+
+    it("não age em prazo de hoje, sem prazo, nem vencido há mais de 7 dias", async () => {
+        await setValue(board.rows[0].id, due.id, localDate());
+        await setValue(board.rows[1].id, due.id, localDate(-8));
+        expect((await runOverdueAutomations()).cards).toBe(0);
+    });
+
+    it("roda na rotina diária de avisos e atualiza quem está com o quadro aberto", async () => {
+        vi.stubEnv("CRON_SECRET", "segredo");
+        await setValue(board.rows[0].id, due.id, localDate(-1));
+        const before = (await prisma.database.findUniqueOrThrow({ where: { id: board.db.id } })).version;
+        const res = await cron.GET(new Request("http://localhost/api/cron/avisos", { headers: { authorization: "Bearer segredo" } }));
+        expect((await res.json()).automations).toEqual({ cards: 1, notifications: 1, failed: 0 });
+        expect((await prisma.database.findUniqueOrThrow({ where: { id: board.db.id } })).version).toBeGreaterThan(before);
+    });
+});

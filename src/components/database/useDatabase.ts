@@ -149,13 +149,18 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
         if (fresh && saving.current === 0 && held.current === 0 && edits.current === before) applyFresh(fresh);
     }
 
-    /** Concluir um card que se repete cria outro, e reabri-lo desfaz: mostra isso na hora. */
-    async function afterRepeat(result: RepeatResult | undefined) {
-        if (!result) return;
-        // O card novo fica à vista mesmo com filtro ou numa coluna com "Ver mais".
-        if ("created" in result) setCreated((prev) => new Set(prev).add(result.created));
-        setRepeated(result);
-        await reload();
+    /**
+     * Concluir um card que se repete cria outro, e reabri-lo desfaz; uma automação pode ter mudado o
+     * card. Mostra isso na hora, sem esperar a próxima consulta.
+     */
+    async function afterSave(saved: { repeat?: RepeatResult; automated?: boolean } | null) {
+        const result = saved?.repeat;
+        if (result) {
+            // O card novo fica à vista mesmo com filtro ou numa coluna com "Ver mais".
+            if ("created" in result) setCreated((prev) => new Set(prev).add(result.created));
+            setRepeated(result);
+        }
+        if (result || saved?.automated) await reload();
     }
 
     /** Troca a checklist de um card na tela. */
@@ -201,8 +206,8 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
 
         async setCellValue(rowId: string, propertyId: string, value: unknown) {
             setRows((prev) => prev.map((r) => (r.id === rowId ? withValue(r, propertyId, value) : r)));
-            const saved = await send<{ repeat?: RepeatResult }>("PUT", "/values", { rowId, propertyId, value });
-            await afterRepeat(saved?.repeat);
+            const saved = await send<{ repeat?: RepeatResult; automated?: boolean }>("PUT", "/values", { rowId, propertyId, value });
+            await afterSave(saved);
             return saved;
         },
 
@@ -273,9 +278,9 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
                     .map((r) => (r.id === rowId ? withValue(r, propertyId, value) : r))
                     .sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0))
             );
-            const saved = await send<{ order?: number; repeat?: RepeatResult }>("PATCH", "/rows", { rowId, propertyId, value, ...neighbors });
+            const saved = await send<{ order?: number; repeat?: RepeatResult; automated?: boolean }>("PATCH", "/rows", { rowId, propertyId, value, ...neighbors });
             if (saved?.order !== undefined) setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, order: saved.order! } : r)));
-            await afterRepeat(saved?.repeat);
+            await afterSave(saved);
         },
 
         /**

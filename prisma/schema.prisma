@@ -402,6 +402,7 @@ model Database {
     rows       DatabaseRow[]
     views      DatabaseView[]
     savedFilters BoardFilter[]
+    automations BoardAutomation[]
     /// Sobe a cada mudança no quadro. Quem está com ele aberto compara este número para saber se algo mudou.
     version    Int                @default(0)
     createdAt  DateTime           @default(now()) @map("created_at")
@@ -447,6 +448,7 @@ model DatabaseRow {
     attachments Attachment[]
     checklist  ChecklistItem[]
     activities CardActivity[]
+    automationRuns AutomationRun[]
     /// Versão do quadro em que o card mudou pela última vez, para mandar às telas abertas só o que mudou.
     /// Os gatilhos da migration mudancas_do_quadro e o boardChanged cuidam disso; o app não grava.
     changedVersion Int     @default(0) @map("changed_version")
@@ -538,6 +540,37 @@ model BoardFilter {
 
     @@unique([databaseId, name])
     @@map("board_filters")
+}
+
+/// Regra do quadro: quando algo acontece com um card, o app faz uma mudança sozinho. As formas de
+/// `trigger` e `action` estão em lib/automations. Mudanças feitas por uma regra não disparam outras.
+model BoardAutomation {
+    id         String          @id @default(cuid())
+    databaseId String          @map("database_id")
+    database   Database        @relation(fields: [databaseId], references: [id], onDelete: Cascade)
+    trigger    Json
+    action     Json
+    enabled    Boolean         @default(true)
+    runs       AutomationRun[]
+    createdAt  DateTime        @default(now()) @map("created_at")
+
+    @@index([databaseId])
+    @@map("board_automations")
+}
+
+/// Uma regra de prazo vencido que já agiu num card, para não agir de novo no mesmo prazo.
+model AutomationRun {
+    automationId String          @map("automation_id")
+    automation   BoardAutomation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+    rowId        String          @map("row_id")
+    row          DatabaseRow     @relation(fields: [rowId], references: [id], onDelete: Cascade)
+    /// O prazo do card quando a regra agiu ("2026-12-04"). Se o prazo mudar e vencer de novo, ela age de novo.
+    due          String
+    createdAt    DateTime        @default(now()) @map("created_at")
+
+    @@id([automationId, rowId, due])
+    @@index([rowId])
+    @@map("automation_runs")
 }
 
 model Block {

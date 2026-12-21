@@ -6,7 +6,10 @@ import { boardChanged } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { pushLater } from "@/lib/push";
 import { statusChanged } from "@/lib/repeat-card";
+import { statusProperty } from "@/lib/automations";
+import { runAutomations } from "@/lib/run-automations";
 import { setValueSchema } from "@/lib/validations/database";
+import type { DbProperty } from "@/types/database";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
@@ -87,19 +90,28 @@ export async function PUT(req: Request, { params }: Ctx) {
         return Response.json(result);
     }
 
+    const after = body.data.value ?? null;
     const result = await prisma.$transaction(async (tx) => {
         const saved = await tx.databaseValue.upsert({
             where: key,
             create: { rowId, propertyId, value },
             update: { value },
         });
-        await record(body.data.value ?? null, tx);
+        await record(after, tx);
         const repeat = property.type === "SELECT"
-            ? await statusChanged(tx, dbId, rowId, session.user.id, propertyId, previous, body.data.value ?? null)
+            ? await statusChanged(tx, dbId, rowId, session.user.id, propertyId, previous, after)
+            : null;
+        // O card entrou numa coluna: as automações que esperam por ela agem agora.
+        const entered = property.type === "SELECT" && typeof after === "string" && after !== previous
+            && statusProperty((await tx.databaseProperty.findMany({ where: { databaseId: dbId } })) as DbProperty[])?.id === propertyId;
+        const automations = entered
+            ? await runAutomations(tx, { databaseId: dbId, rowId, actorId: session.user.id, events: [{ type: "ENTERED", optionId: after }] })
             : null;
         await boardChanged(tx, dbId);
-        return { ...saved, repeat };
+        return { ...saved, repeat, automated: automations?.changed ?? false, notifications: automations?.notifications ?? [] };
     });
 
-    return Response.json(result);
+    const { notifications, ...saved } = result;
+    pushLater(notifications);
+    return Response.json(saved);
 }

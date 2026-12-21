@@ -14,7 +14,7 @@ export type RepeatResult = { created: string; due: string | null } | { undone: t
  * repete, cria o próximo; se foi reaberto, desfaz o próximo, desde que ninguém tenha mexido nele.
  */
 export async function statusChanged(
-    tx: Tx, databaseId: string, rowId: string, actorId: string, propertyId: string, before: unknown, after: unknown
+    tx: Tx, databaseId: string, rowId: string, actorId: string | null, propertyId: string, before: unknown, after: unknown
 ): Promise<RepeatResult> {
     if (before === after) return null;
     const properties = (await tx.databaseProperty.findMany({ where: { databaseId }, orderBy: { order: "asc" } })) as DbProperty[];
@@ -27,7 +27,7 @@ export async function statusChanged(
     return isDone(after) ? createNext(tx, databaseId, rowId, actorId, properties, status) : undoNext(tx, rowId);
 }
 
-async function createNext(tx: Tx, databaseId: string, rowId: string, actorId: string, properties: DbProperty[], status: DbProperty): Promise<RepeatResult> {
+async function createNext(tx: Tx, databaseId: string, rowId: string, actorId: string | null, properties: DbProperty[], status: DbProperty): Promise<RepeatResult> {
     const row = await tx.databaseRow.findUniqueOrThrow({
         where: { id: rowId },
         select: {

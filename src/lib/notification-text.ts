@@ -9,6 +9,8 @@ export interface NotificationData {
     body?: string;
     /** Prazo do card, nos avisos de prazo. */
     due?: string;
+    /** Nos avisos de automação: o que aconteceu com o card ("entrou em “Feito”"). */
+    event?: string;
     /** Nos lembretes de evento. */
     eventId?: string;
     startAt?: string;
