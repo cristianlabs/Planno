@@ -8,6 +8,23 @@ export const LIVE_TICK = 3_000;
 const RETRY_AFTER = 30_000;
 const IDLE_AFTER = 5 * 60_000;
 
+/**
+ * Quando nada muda, as perguntas se espaçam: até 1 minuto sem mudança, cada parte pergunta no seu
+ * ritmo; depois, no mínimo a cada 6 segundos; depois de 3 minutos, a cada 12. Qualquer mudança
+ * vista, ou a pessoa voltar à aba, faz voltar ao ritmo normal. Os passos dividem uns aos outros, para
+ * as perguntas continuarem saindo juntas num pedido só.
+ */
+const QUIET_STEPS = [
+    { after: 3 * 60_000, beats: 4 },
+    { after: 60_000, beats: 2 },
+] as const;
+
+/** De quantas em quantas batidas uma parte pergunta, depois de `quietFor` ms sem mudança. */
+export function beatsFor(beats: number, quietFor: number) {
+    const step = QUIET_STEPS.find((s) => quietFor >= s.after);
+    return Math.max(beats, step?.beats ?? 1);
+}
+
 interface Watcher {
     /** A cada quantas batidas do relógio. */
     beats: number;
@@ -19,6 +36,8 @@ const watchers = new Set<Watcher>();
 let beat = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastActivity = Date.now();
+/** Desde quando nenhuma pergunta voltou "mudou". */
+let quietSince = Date.now();
 let stopListening: (() => void) | null = null;
 
 /** Aba escondida ou parada há 5 minutos não pergunta, para o banco (Neon) poder hibernar. */
@@ -29,19 +48,24 @@ function runAll(fresh = false) {
 }
 
 function start() {
+    quietSince = Date.now();
     timer = setInterval(() => {
         beat++;
-        watchers.forEach((w) => { if (beat % w.beats === 0) w.run(); });
+        const quietFor = Date.now() - quietSince;
+        watchers.forEach((w) => { if (beat % beatsFor(w.beats, quietFor) === 0) w.run(); });
     }, LIVE_TICK);
 
     function onActivity() {
         const wasIdle = idle();
         lastActivity = Date.now();
-        if (wasIdle) runAll();
+        if (!wasIdle) return;
+        quietSince = Date.now();
+        runAll();
     }
     function onReturn() {
         if (document.hidden) return;
         lastActivity = Date.now();
+        quietSince = Date.now();
         runAll(true);
     }
     const events = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
@@ -76,6 +100,7 @@ async function flush() {
         body: JSON.stringify({ questions: batch.map((b) => b.question) }),
     }).catch(() => null);
     const data: { answers?: LiveAnswer[] } | null = res?.ok ? await res.json().catch(() => null) : null;
+    if (data?.answers?.includes(true)) quietSince = Date.now();
     batch.forEach((b, i) => b.resolve(data?.answers?.[i] ?? null));
 }
 
@@ -92,7 +117,7 @@ export function ask(question: LiveQuestion): Promise<LiveAnswer> {
 
 /**
  * Chama `check` a cada `every` milissegundos (arredondado para o relógio comum de 3 segundos), para a
- * tela acompanhar o que os outros mudam. Aba escondida ou parada há 5 minutos não pergunta; quando a
+ * tela acompanhar o que os outros mudam; sem mudanças há um tempo, as perguntas se espaçam. Aba escondida ou parada há 5 minutos não pergunta; quando a
  * pessoa volta, pergunta na hora. `check` devolve se deu certo: sem conexão ou sem acesso, a próxima
  * demora mais. `isClosed` diz se a tela saiu do ar, ou trocou de `key`, enquanto a resposta não vinha.
  */
@@ -114,6 +139,8 @@ export function useLiveCheck(key: string, every: number, check: (isClosed: () =>
         }
         const watcher: Watcher = { beats: Math.max(1, Math.round(every / LIVE_TICK)), run: (fresh) => void run(fresh) };
         if (watchers.size === 0) start();
+        // Uma parte nova na tela (outra página, um card aberto) volta ao ritmo normal.
+        else quietSince = Date.now();
         watchers.add(watcher);
         void run();
         return () => {
