@@ -2,11 +2,10 @@ import { after } from "next/server";
 import { z } from "zod";
 import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
-import { createDueReminders } from "@/lib/due-reminders";
 import { reportError } from "@/lib/error-alerts";
-import { createEventReminders } from "@/lib/event-reminders";
 import { prisma } from "@/lib/prisma";
 import { pushLater } from "@/lib/push";
+import { remindersFor } from "@/lib/reminders";
 
 /** O sino continua funcionando, mas a falha vai para o log e para o aviso de erros. */
 const failed = (where: string) => (error: unknown) => {
@@ -22,10 +21,16 @@ export async function GET() {
   if (!session?.user?.id) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
   // Se os avisos de prazo falharem, o sino continua mostrando os outros.
-  await Promise.all([
-    createDueReminders(session.user.id).then(pushLater).catch(failed("criar avisos de prazo")),
-    createEventReminders(session.user.id).then(pushLater).catch(failed("criar lembretes de evento")),
-  ]);
+  const created = await remindersFor(session.user.id).catch((e) => {
+    failed("criar avisos de prazo e lembretes")(e);
+    return null;
+  });
+  if (created) {
+    if ("error" in created.due) failed("criar avisos de prazo")(created.due.error);
+    else pushLater(created.due);
+    if ("error" in created.events) failed("criar lembretes de evento")(created.events.error);
+    else pushLater(created.events);
+  }
 
   const notifications = await prisma.notification.findMany({
     where: { userId: session.user.id },
@@ -37,7 +42,9 @@ export async function GET() {
   const rowIdOf = (data: unknown) => (data as { rowId?: string | null } | null)?.rowId ?? null;
   const rowIds = notifications.map((n) => rowIdOf(n.data)).filter((id) => id !== null);
   const trashed = new Set(
-    (await prisma.databaseRow.findMany({ where: { id: { in: rowIds }, deletedAt: { not: null } }, select: { id: true } })).map((r) => r.id)
+    rowIds.length === 0
+      ? []
+      : (await prisma.databaseRow.findMany({ where: { id: { in: rowIds }, deletedAt: { not: null } }, select: { id: true } })).map((r) => r.id)
   );
 
   return Response.json(notifications.filter((n) => !trashed.has(rowIdOf(n.data) ?? "")).slice(0, MAX_SHOWN));

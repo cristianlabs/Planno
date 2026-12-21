@@ -46,6 +46,8 @@ model User {
     bio       String?
     /// A pessoa aceita o resumo semanal por e-mail. Desliga no Perfil, valendo para todos os workspaces.
     weeklyDigest Boolean @default(true) @map("weekly_digest")
+    /// Quando o sino volta a criar os avisos de prazo e os lembretes de evento da pessoa. Vazio: na próxima consulta.
+    remindersCheckAt DateTime? @map("reminders_check_at")
     createdAt DateTime @default(now()) @map("created_at")
     updatedAt DateTime @updatedAt @map("updated_at")
 

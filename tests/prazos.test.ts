@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as notifications from "@/app/api/notifications/route";
 import * as values from "@/app/api/databases/[dbId]/values/route";
 import { localDate } from "@/lib/cards";
@@ -17,6 +17,8 @@ async function setup(workspaceId: string) {
     const d = await prisma.databaseProperty.create({ data: { databaseId: b.db.id, name: "Prazo", type: "DATE", order: 3 } });
     return { b, p, d };
 }
+
+afterEach(() => vi.useRealTimers());
 
 beforeEach(async () => {
     ana = await makeUser("Ana");
@@ -66,13 +68,18 @@ describe("aviso de prazo no sino", () => {
         expect(await prisma.notification.count({ where: { type: "DUE" } })).toBe(1);
     });
 
-    it("avisa de novo quando o prazo muda", async () => {
+    it("avisa de novo quando o prazo muda, no recálculo seguinte, em até 10 minutos", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(`${localDate()}T12:00:00-03:00`));
         const c = await card(1);
         await bell();
         await prisma.databaseValue.update({
             where: { rowId_propertyId: { rowId: c.id, propertyId: date.id } },
             data: { value: localDate(0) },
         });
+        vi.setSystemTime(new Date(Date.now() + 9 * 60_000));
+        expect((await dueNotices()).map((n) => n.data.due)).toEqual([localDate(1)]);
+        vi.setSystemTime(new Date(Date.now() + 60_000));
         expect((await dueNotices()).map((n) => n.data.due).sort()).toEqual([localDate(0), localDate(1)]);
     });
 

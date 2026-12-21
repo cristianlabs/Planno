@@ -3,6 +3,7 @@ import * as events from "@/app/api/calendar/events/route";
 import * as event from "@/app/api/calendar/events/[eventId]/route";
 import * as notifications from "@/app/api/notifications/route";
 import { prisma } from "@/lib/prisma";
+import { remindersFor } from "@/lib/reminders";
 import { addMember, call, loginAs, makePage, makeUser } from "./helpers";
 
 let ana: Awaited<ReturnType<typeof makeUser>>;
@@ -130,5 +131,44 @@ describe("lembrete de evento no sino", () => {
         expect((await create({ remindMinutes: -5 })).status).toBe(422);
         expect((await create({ remindMinutes: 7 * 24 * 60 + 1 })).status).toBe(422);
         expect((await create({ remindMinutes: 7 * 24 * 60 })).status).toBe(201);
+    });
+});
+
+describe("o sino não recalcula os avisos a cada consulta", () => {
+    it("recalcula no máximo a cada 10 minutos, e só uma aba por vez", async () => {
+        const runs = async () => (await Promise.all([remindersFor(ana.user.id), remindersFor(ana.user.id)])).filter(Boolean).length;
+        expect(await runs()).toBe(1);
+        at("2026-12-15T12:09:00.000Z");
+        expect(await runs()).toBe(0);
+        at("2026-12-15T12:10:00.000Z");
+        expect(await runs()).toBe(1);
+    });
+
+    it("mesmo assim, o lembrete chega no minuto em que vence", async () => {
+        await create();
+        at("2026-12-17T16:25:00.000Z");
+        expect(await bell(ana.user)).toEqual([]);
+        at("2026-12-17T16:29:00.000Z");
+        expect(await bell(ana.user)).toEqual([]);
+        at("2026-12-17T16:30:00.000Z");
+        expect(await bell(ana.user)).toHaveLength(1);
+    });
+
+    it("evento novo de outra pessoa entra no próximo minuto, sem esperar o recálculo", async () => {
+        at("2026-12-17T16:25:00.000Z");
+        expect(await bell(bruno.user)).toEqual([]);
+        loginAs(ana.user);
+        await create({ remindEveryone: true });
+        at("2026-12-17T16:31:00.000Z");
+        expect(await bell(bruno.user)).toHaveLength(1);
+    });
+
+    it("evento adiantado avisa na consulta seguinte, sem esperar o recálculo", async () => {
+        const { json: ev } = await create();
+        at("2026-12-17T16:25:00.000Z");
+        expect(await bell(ana.user)).toEqual([]);
+        await update(ev.id, { startAt: "2026-12-17T16:50:00.000Z" });
+        at("2026-12-17T16:26:00.000Z");
+        expect((await bell(ana.user)).map((n) => n.data.startAt)).toEqual(["2026-12-17T16:50:00.000Z"]);
     });
 });

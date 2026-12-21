@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { eventInclude, linkablePage, serializeEvent } from "@/lib/calendar";
 import { clearEventReminders } from "@/lib/event-reminders";
 import { prisma } from "@/lib/prisma";
+import { recheckReminders } from "@/lib/reminders";
 import { isOccurrence } from "@/lib/recurrence";
 import { REPEAT_ENDS_BEFORE_START, updateEventSchema } from "@/lib/validations/calendar";
 
@@ -74,7 +75,11 @@ export async function PATCH(
         updated.remindEveryone !== event.remindEveryone ||
         updated.repeat !== event.repeat ||
         updated.repeatUntil?.getTime() !== event.repeatUntil?.getTime();
-    if (remindChanged) await clearEventReminders(eventId);
+    if (remindChanged) {
+        await clearEventReminders(eventId);
+        // O sino de quem pode receber o lembrete guarda quando olhar de novo: passa a valer o horário novo.
+        if (updated.remindMinutes !== null) await recheckReminders(updated.workspaceId);
+    }
 
     return Response.json(serializeEvent(updated));
 }

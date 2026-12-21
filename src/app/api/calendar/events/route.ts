@@ -2,6 +2,7 @@ import { readBody } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { eventInclude, expandEvent, linkablePage, serializeEvent } from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
+import { recheckReminders } from "@/lib/reminders";
 import { createEventSchema, eventRangeSchema, REPEAT_ENDS_BEFORE_START } from "@/lib/validations/calendar";
 
 export async function GET(req: Request) {
@@ -86,6 +87,8 @@ export async function POST(req: Request) {
         },
         include: eventInclude,
     });
+    // O sino de quem pode receber o lembrete guarda quando olhar de novo: passa a contar este evento.
+    if (event.remindMinutes !== null) await recheckReminders(workspaceId);
 
     return Response.json(serializeEvent(event), { status: 201 });
 }
