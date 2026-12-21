@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Table2, Columns, Calendar, FileUp, List, Plus, Zap } from "lucide-react";
+import { Table2, Columns, Calendar, FileUp, List, Plus, Zap, BarChart3 } from "lucide-react";
 import type { DatabaseData, ViewType } from "@/types/database";
 import type { CommentsPanelProps } from "@/components/comments/CommentsPanel";
 import { FilterBar } from "./FilterBar";
@@ -19,6 +19,7 @@ import { clsx } from "clsx";
 const CardDialog = dynamic(() => import("./CardDialog").then((m) => m.CardDialog), { ssr: false });
 
 const ImportDialog = dynamic(() => import("./ImportDialog").then((m) => m.ImportDialog), { ssr: false });
+const ReportDialog = dynamic(() => import("./ReportDialog").then((m) => m.ReportDialog), { ssr: false });
 const AutomationsDialog = dynamic(() => import("./AutomationsDialog").then((m) => m.AutomationsDialog), { ssr: false });
 
 const VIEW_ICONS: Record<ViewType, React.ReactNode> = {
@@ -49,6 +50,8 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
     const [importing, setImporting] = useState(false);
     const closeImport = useCallback(() => setImporting(false), []);
     const [automating, setAutomating] = useState(false);
+    const [reporting, setReporting] = useState(false);
+    const closeReport = useCallback(() => setReporting(false), []);
     const closeAutomations = useCallback(() => setAutomating(false), []);
 
     const activeView = db.views.find((v) => v.id === activeViewId) ?? db.views[0];
@@ -108,12 +111,21 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
                         Calendário
                     </button>
                 )}
+                <button
+                    onClick={() => setReporting(true)}
+                    title="Relatório do quadro"
+                    aria-label="Relatório do quadro"
+                    className="ml-auto flex shrink-0 items-center gap-1.5 px-2 py-2 text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Relatório</span>
+                </button>
                 {canEdit && (
                     <button
                         onClick={() => setAutomating(true)}
                         title="Automações do quadro"
                         aria-label="Automações do quadro"
-                        className="ml-auto flex shrink-0 items-center gap-1.5 px-2 py-2 text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                        className="flex shrink-0 items-center gap-1.5 px-2 py-2 text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
                     >
                         <Zap className="h-3.5 w-3.5" />
                         <span className="hidden sm:inline">Automações</span>
@@ -178,6 +190,7 @@ export function DatabasePage({ db: initial, canEdit, isOwner = false, comments }
 
             {importing && <ImportDialog db={db} onClose={closeImport} />}
             {automating && <AutomationsDialog db={db} onClose={closeAutomations} />}
+            {reporting && <ReportDialog dbId={db.id} onClose={closeReport} />}
             {openRow && <CardDialog key={openRow.id} db={db} row={openRow} canEdit={canEdit} isOwner={isOwner} comments={comments} onClose={closeCard} />}
         </div>
     );
