@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 const WINDOW_MS = 15 * 60 * 1000;
 /** Erros de senha seguidos de um mesmo lugar para uma mesma conta. */
 const MAX_PER_ACCOUNT = 10;
-/** Erros de um mesmo lugar somando todas as contas, para quem testa muitos e-mails. */
+/** Erros de um mesmo lugar somando todas as contas, para quem testa muitos e-mails. Quem acerta não conta. */
 const MAX_PER_ADDRESS = 50;
 
 /**
@@ -45,9 +45,17 @@ export async function allowAttempt(email: string, address: string) {
     return account.count <= MAX_PER_ACCOUNT && all.count <= MAX_PER_ADDRESS;
 }
 
-/** Depois de acertar a senha. O limite geral do lugar continua, para não ser zerado com uma conta própria. */
+/**
+ * Depois de acertar a senha. Os erros da conta são esquecidos. No limite do lugar, só esta tentativa
+ * deixa de contar: num escritório com uma internet só, quem entra certo não ocupa a vez dos outros.
+ * Os erros de antes continuam contando, para quem tenta muitos e-mails não zerar o limite entrando
+ * com uma conta própria.
+ */
 export async function clearAttempts(email: string, address: string) {
-    await prisma.loginAttempt.deleteMany({ where: { key: accountKey(email, address) } });
+    await prisma.$transaction([
+        prisma.loginAttempt.deleteMany({ where: { key: accountKey(email, address) } }),
+        prisma.loginAttempt.updateMany({ where: { key: addressKey(address), count: { gt: 0 } }, data: { count: { decrement: 1 } } }),
+    ]);
 }
 
 /**
