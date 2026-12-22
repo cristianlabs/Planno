@@ -108,47 +108,53 @@ export async function runAutomations(tx: Tx, { databaseId, rowId, actorId, event
     let changed = false;
     const notify: Prisma.NotificationCreateManyInput[] = [];
     for (const rule of rules) {
-        if (automationProblem(rule.trigger, rule.action, properties, people)) continue;
-        const { action } = rule;
+        if (automationProblem(rule.trigger, rule.actions, properties, people)) continue;
+        const text = automationText(rule, properties, people);
+        /** Quem esta regra pôs no card: já recebe o aviso de atribuição, e não um segundo. */
+        const assigned = new Set<string>();
 
-        if (action.type === "NOTIFY") {
-            const to = new Set(properties.filter((p) => p.type === "PERSON").flatMap((p) => ids(values.get(p.id))));
-            for (const userId of to) {
-                if (!names.has(userId) || userId === actorId) continue;
-                notify.push({ userId, type: "AUTOMATION", data: { ...card, body: title, event: eventText(rule.event, properties) } });
+        for (const action of rule.actions) {
+            if (action.type === "NOTIFY") {
+                const to = new Set(properties.filter((p) => p.type === "PERSON").flatMap((p) => ids(values.get(p.id))));
+                for (const userId of to) {
+                    if (!names.has(userId) || userId === actorId || assigned.has(userId)) continue;
+                    notify.push({ userId, type: "AUTOMATION", data: { ...card, body: title, event: eventText(rule.event, properties) } });
+                }
+                continue;
             }
-            continue;
-        }
 
-        const property = properties.find((p) => p.id === action.propertyId)!;
-        const before = values.get(property.id) ?? null;
-        const after = nextValue(action, property, before);
-        if (same(before, after)) continue;
+            const property = properties.find((p) => p.id === action.propertyId)!;
+            const before = values.get(property.id) ?? null;
+            const after = nextValue(action, property, before);
+            if (same(before, after)) continue;
 
-        const value = (after ?? Prisma.DbNull) as Prisma.InputJsonValue;
-        await tx.databaseValue.upsert({
-            where: { rowId_propertyId: { rowId, propertyId: property.id } },
-            create: { rowId, propertyId: property.id, value },
-            update: { value },
-        });
-        values.set(property.id, after);
-        changed = true;
-        await recordValueChange(tx, rowId, null, property, before, after, names, { automation: automationText(rule, properties, people) });
-
-        if (action.type === "SET_OPTION" && property.id === status?.id)
-            await statusChanged(tx, databaseId, rowId, actorId, property.id, before, after);
-        if (action.type === "ASSIGN" && action.userId !== actorId)
-            notify.push({ userId: action.userId, type: "ASSIGNED", data: { ...card, authorName: "Uma automação", body: title } });
-        if (action.type === "CLEAR" && property.type === "PERSON") {
-            // Quem saiu do card não precisa mais dos avisos dele, como ao tirar a pessoa à mão.
-            const still = new Set(properties.filter((p) => p.type === "PERSON").flatMap((p) => ids(values.get(p.id))));
-            await tx.notification.deleteMany({
-                where: {
-                    type: { in: ["ASSIGNED", "DUE"] },
-                    userId: { in: ids(before).filter((id) => !still.has(id)) },
-                    data: { path: ["rowId"], equals: rowId },
-                },
+            const value = (after ?? Prisma.DbNull) as Prisma.InputJsonValue;
+            await tx.databaseValue.upsert({
+                where: { rowId_propertyId: { rowId, propertyId: property.id } },
+                create: { rowId, propertyId: property.id, value },
+                update: { value },
             });
+            values.set(property.id, after);
+            changed = true;
+            await recordValueChange(tx, rowId, null, property, before, after, names, { automation: text });
+
+            if (action.type === "SET_OPTION" && property.id === status?.id)
+                await statusChanged(tx, databaseId, rowId, actorId, property.id, before, after);
+            if (action.type === "ASSIGN" && action.userId !== actorId) {
+                assigned.add(action.userId);
+                notify.push({ userId: action.userId, type: "ASSIGNED", data: { ...card, authorName: "Uma automação", body: title } });
+            }
+            if (action.type === "CLEAR" && property.type === "PERSON") {
+                // Quem saiu do card não precisa mais dos avisos dele, como ao tirar a pessoa à mão.
+                const still = new Set(properties.filter((p) => p.type === "PERSON").flatMap((p) => ids(values.get(p.id))));
+                await tx.notification.deleteMany({
+                    where: {
+                        type: { in: ["ASSIGNED", "DUE"] },
+                        userId: { in: ids(before).filter((id) => !still.has(id)) },
+                        data: { path: ["rowId"], equals: rowId },
+                    },
+                });
+            }
         }
     }
 

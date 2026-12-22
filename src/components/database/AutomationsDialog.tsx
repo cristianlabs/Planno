@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Trash2, X, Zap } from "lucide-react";
+import { Plus, Trash2, X, Zap } from "lucide-react";
 import {
-    ACTION_TYPES, automationProblem, automationText, MAX_AUTOMATIONS, statusProperty,
+    ACTION_TYPES, automationProblem, automationText, MAX_ACTIONS, MAX_AUTOMATIONS, statusProperty,
     type Automation, type AutomationAction, type AutomationTrigger,
 } from "@/lib/automations";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +26,14 @@ const ACTION_LABELS: Record<ActionKind, string> = {
 const FIELD_TYPES = (kind: ActionKind) =>
     kind === "NOTIFY" ? [] : ACTION_TYPES[kind === "CHECK_ON" || kind === "CHECK_OFF" ? "CHECK" : kind];
 
+/** Uma ação como está no formulário: o campo e o valor podem ainda não servir para o tipo escolhido. */
+interface ActionDraft {
+    key: number;
+    kind: ActionKind;
+    fieldId: string;
+    valueId: string;
+}
+
 const selectClass = "w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900";
 
 interface AutomationsDialogProps {
@@ -46,9 +54,8 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
     const columns = status?.config?.options ?? [];
     const [triggerType, setTriggerType] = useState<AutomationTrigger["type"]>(status ? "ENTERED" : "CREATED");
     const [triggerOption, setTriggerOption] = useState(columns.at(-1)?.id ?? "");
-    const [kind, setKind] = useState<ActionKind>("SET_TODAY");
-    const [fieldId, setFieldId] = useState("");
-    const [valueId, setValueId] = useState("");
+    const [drafts, setDrafts] = useState<ActionDraft[]>([{ key: 0, kind: "SET_TODAY", fieldId: "", valueId: "" }]);
+    const nextKey = useRef(1);
 
     useEffect(() => { dialogRef.current?.focus(); }, []);
     useEffect(() => {
@@ -68,23 +75,40 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
         return () => { stopped = true; };
     }, [url]);
 
-    // Campo e valor seguem a ação escolhida: se o escolhido não serve mais, vale o primeiro que serve.
-    const fields = properties.filter((p) => FIELD_TYPES(kind).includes(p.type));
-    const field = fields.find((p) => p.id === fieldId) ?? fields[0];
-    const values = kind === "SET_OPTION" ? (field?.config?.options ?? []) : kind === "ASSIGN" ? people : [];
-    const value = values.find((v) => v.id === valueId) ?? values[0];
     const kinds = (Object.keys(ACTION_LABELS) as ActionKind[]).filter((k) => k === "NOTIFY" || properties.some((p) => FIELD_TYPES(k).includes(p.type)));
 
+    // Campo e valor seguem a ação escolhida: se o escolhido não serve mais, vale o primeiro que serve.
+    const forms = drafts.map((draft) => {
+        const fields = properties.filter((p) => FIELD_TYPES(draft.kind).includes(p.type));
+        const field = fields.find((p) => p.id === draft.fieldId) ?? fields[0];
+        const values = draft.kind === "SET_OPTION" ? (field?.config?.options ?? []) : draft.kind === "ASSIGN" ? people : [];
+        const value = values.find((v) => v.id === draft.valueId) ?? values[0];
+        const { kind } = draft;
+        const action: AutomationAction | null =
+            kind === "NOTIFY" ? { type: "NOTIFY" }
+            : !field ? null
+            : kind === "SET_TODAY" || kind === "CLEAR" ? { type: kind, propertyId: field.id }
+            : kind === "CHECK_ON" || kind === "CHECK_OFF" ? { type: "CHECK", propertyId: field.id, checked: kind === "CHECK_ON" }
+            : !value ? null
+            : kind === "SET_OPTION" ? { type: "SET_OPTION", propertyId: field.id, optionId: value.id }
+            : { type: "ASSIGN", propertyId: field.id, userId: value.id };
+        return { draft, fields, field, values, value, action };
+    });
+
     const trigger: AutomationTrigger = triggerType === "ENTERED" ? { type: "ENTERED", optionId: triggerOption || (columns[0]?.id ?? "") } : { type: triggerType };
-    const action: AutomationAction | null =
-        kind === "NOTIFY" ? { type: "NOTIFY" }
-        : !field ? null
-        : kind === "SET_TODAY" || kind === "CLEAR" ? { type: kind, propertyId: field.id }
-        : kind === "CHECK_ON" || kind === "CHECK_OFF" ? { type: "CHECK", propertyId: field.id, checked: kind === "CHECK_ON" }
-        : !value ? null
-        : kind === "SET_OPTION" ? { type: "SET_OPTION", propertyId: field.id, optionId: value.id }
-        : { type: "ASSIGN", propertyId: field.id, userId: value.id };
-    const problem = action ? automationProblem(trigger, action, properties, people) : "Escolha o campo e o valor.";
+    const actions = forms.flatMap((f) => (f.action ? [f.action] : []));
+    const problem = actions.length < forms.length ? "Escolha o campo e o valor de cada ação." : automationProblem(trigger, actions, properties, people);
+
+    const change = (key: number, patch: Partial<ActionDraft>) =>
+        setDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+    // A ação nova começa por avisar os responsáveis, a mais comum depois de outra; se a regra já
+    // avisa, pela primeira que ainda não está nela.
+    const addAction = () =>
+        setDrafts((prev) => {
+            const kind = prev.some((d) => d.kind === "NOTIFY") ? kinds.find((k) => !prev.some((d) => d.kind === k)) ?? "NOTIFY" : "NOTIFY";
+            return [...prev, { key: nextKey.current++, kind, fieldId: "", valueId: "" }];
+        });
+    const removeAction = (key: number) => setDrafts((prev) => prev.filter((d) => d.key !== key));
 
     async function request(path: string, method: string, body?: unknown) {
         setBusy(true);
@@ -104,8 +128,8 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
     }
 
     async function create() {
-        if (!action || problem) return;
-        const created: Automation | null = await request(url, "POST", { trigger, action });
+        if (problem) return;
+        const created: Automation | null = await request(url, "POST", { trigger, actions });
         if (created) setList((prev) => [...(prev ?? []), created]);
     }
 
@@ -150,7 +174,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                 {list && list.length > 0 && (
                     <ul className="divide-y divide-neutral-100 border-y border-neutral-100 dark:divide-neutral-800 dark:border-neutral-800">
                         {list.map((rule) => {
-                            const broken = automationProblem(rule.trigger, rule.action, properties, people);
+                            const broken = automationProblem(rule.trigger, rule.actions, properties, people);
                             return (
                                 <li key={rule.id} className="flex items-start gap-3 py-2.5">
                                     <input
@@ -201,38 +225,62 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                                 </select>
                             </label>
                         )}
-                        <label className="flex flex-col gap-1 text-xs text-neutral-500 sm:col-start-1">
-                            Então
-                            <select value={kind} onChange={(e) => setKind(e.target.value as ActionKind)} className={selectClass}>
-                                {kinds.map((k) => <option key={k} value={k}>{ACTION_LABELS[k]}</option>)}
-                            </select>
-                        </label>
-                        {kind !== "NOTIFY" && (
-                            <label className="flex flex-col gap-1 text-xs text-neutral-500">
-                                Campo
-                                <select value={field?.id ?? ""} onChange={(e) => setFieldId(e.target.value)} className={selectClass}>
-                                    {fields.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === status?.id ? " (colunas)" : ""}</option>)}
-                                </select>
-                            </label>
-                        )}
-                        {(kind === "SET_OPTION" || kind === "ASSIGN") && (
-                            <label className="flex flex-col gap-1 text-xs text-neutral-500 sm:col-start-2">
-                                {kind === "SET_OPTION" ? "Opção" : "Pessoa"}
-                                <select value={value?.id ?? ""} onChange={(e) => setValueId(e.target.value)} className={selectClass}>
-                                    {values.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                                </select>
-                            </label>
-                        )}
                     </div>
-                    {action && !problem && (
+
+                    <ol className="mt-3 space-y-2">
+                        {forms.map(({ draft, fields, field, values, value }, index) => (
+                            <li key={draft.key} className="flex items-start gap-2">
+                                <div className="grid flex-1 gap-2 sm:grid-cols-[1.5fr_1fr_1fr]">
+                                    <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                        {index === 0 ? "Então" : "E"}
+                                        <select value={draft.kind} onChange={(e) => change(draft.key, { kind: e.target.value as ActionKind })} className={selectClass}>
+                                            {kinds.map((k) => <option key={k} value={k}>{ACTION_LABELS[k]}</option>)}
+                                        </select>
+                                    </label>
+                                    {draft.kind !== "NOTIFY" && (
+                                        <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                            Campo
+                                            <select value={field?.id ?? ""} onChange={(e) => change(draft.key, { fieldId: e.target.value })} className={selectClass}>
+                                                {fields.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === status?.id ? " (colunas)" : ""}</option>)}
+                                            </select>
+                                        </label>
+                                    )}
+                                    {(draft.kind === "SET_OPTION" || draft.kind === "ASSIGN") && (
+                                        <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                            {draft.kind === "SET_OPTION" ? "Opção" : "Pessoa"}
+                                            <select value={value?.id ?? ""} onChange={(e) => change(draft.key, { valueId: e.target.value })} className={selectClass}>
+                                                {values.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                            </select>
+                                        </label>
+                                    )}
+                                </div>
+                                {forms.length > 1 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => removeAction(draft.key)}
+                                        aria-label={`Tirar a ação ${index + 1}`}
+                                        className="mt-5 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800"
+                                    >
+                                        <X className="h-4 w-4" />
+                                    </button>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                    {forms.length < MAX_ACTIONS && (
+                        <button type="button" onClick={addAction} className="mt-2 flex items-center gap-1 rounded px-1 py-1 text-xs font-medium text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-950">
+                            <Plus className="h-3.5 w-3.5" />Adicionar outra ação
+                        </button>
+                    )}
+                    {!problem && (
                         <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950 dark:text-violet-200">
-                            {automationText({ trigger, action }, properties, people)}.
+                            {automationText({ trigger, actions }, properties, people)}.
                         </p>
                     )}
                     {problem && <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">{problem}</p>}
-                    {kind === "NOTIFY" && <p className="mt-2 text-xs text-neutral-500">Avisa no sino quem está nos campos de pessoa do card, menos quem fez a mudança.</p>}
+                    {drafts.some((d) => d.kind === "NOTIFY") && <p className="mt-2 text-xs text-neutral-500">Avisa no sino quem está nos campos de pessoa do card, menos quem fez a mudança.</p>}
                     <div className="mt-3 flex justify-end">
-                        <Button size="sm" onClick={create} disabled={!action || !!problem} loading={busy}>Criar automação</Button>
+                        <Button size="sm" onClick={create} disabled={!!problem} loading={busy}>Criar automação</Button>
                     </div>
                 </fieldset>
                 {full && <p className="mt-2 text-xs text-neutral-500">O quadro já tem {MAX_AUTOMATIONS} automações, o máximo.</p>}

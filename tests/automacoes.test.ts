@@ -35,8 +35,8 @@ beforeEach(async () => {
 });
 
 const params = () => ({ dbId: board.db.id });
-const rule = (trigger: AutomationTrigger, action: AutomationAction) =>
-    call(automations.POST, { params: params(), body: { trigger, action } });
+const rule = (trigger: AutomationTrigger, ...actions: AutomationAction[]) =>
+    call(automations.POST, { params: params(), body: { trigger, actions } });
 const move = (rowId: string, value: string | null) =>
     call(rows.PATCH, { method: "PATCH", params: params(), body: { rowId, propertyId: board.status.id, value } });
 const setValue = (rowId: string, propertyId: string, value: unknown) =>
@@ -125,6 +125,53 @@ describe("automações do quadro", () => {
         const moved = await move(board.rows[0].id, "done");
         expect(moved.json.automated).toBe(false);
         expect(await valueOf(board.rows[0].id, doneAt.id)).toBeNull();
+    });
+
+    it("uma regra com várias ações faz todas, na ordem, e o histórico mostra a regra inteira", async () => {
+        const created = await rule(
+            { type: "ENTERED", optionId: "done" },
+            { type: "SET_TODAY", propertyId: doneAt.id },
+            { type: "CHECK", propertyId: checked.id, checked: true },
+            { type: "ASSIGN", propertyId: people.id, userId: bia.user.id },
+            { type: "NOTIFY" },
+        );
+        expect(created.status).toBe(201);
+        expect(created.json.actions).toHaveLength(4);
+        const card = board.rows[0].id;
+        await setValue(card, people.id, [ana.user.id]);
+
+        expect((await move(card, "done")).json.automated).toBe(true);
+        expect(await valueOf(card, doneAt.id)).toBe(localDate());
+        expect(await valueOf(card, checked.id)).toBe(true);
+        expect(await valueOf(card, people.id)).toEqual([ana.user.id, bia.user.id]);
+
+        // A Bia, posta pela regra, recebe só o aviso de atribuição; a Ana, que moveu, nenhum.
+        const notes = await prisma.notification.findMany({ where: { data: { path: ["rowId"], equals: card } } });
+        expect(notes.map((n) => [n.userId, n.type])).toEqual([[bia.user.id, "ASSIGNED"]]);
+
+        const history = await prisma.cardActivity.findMany({ where: { rowId: card, actorId: null } });
+        expect(history).toHaveLength(3);
+        expect(new Set(history.map((h) => (h.data as { automation: string }).automation))).toEqual(new Set([
+            "Quando um card entrar em “Feito”, preencher “Concluído em” com a data de hoje, marcar “Revisado”, pôr Bia em “Responsável” e avisar os responsáveis",
+        ]));
+    });
+
+    it("recusa ações que se desfazem, nenhuma ou mais de 5, e com um campo excluído nenhuma age", async () => {
+        const done = { type: "ENTERED", optionId: "done" } as const;
+        expect((await rule(done, { type: "SET_TODAY", propertyId: doneAt.id }, { type: "CLEAR", propertyId: doneAt.id })).json.error)
+            .toBe("Duas ações mexem em “Concluído em”.");
+        expect((await rule(done, { type: "NOTIFY" }, { type: "NOTIFY" })).json.error).toBe("A regra já avisa os responsáveis.");
+        expect((await rule(done, { type: "ASSIGN", propertyId: people.id, userId: bia.user.id }, { type: "CLEAR", propertyId: people.id })).status).toBe(422);
+        expect((await rule(done)).status).toBe(422);
+        expect((await rule(done, ...Array.from({ length: 6 }, (_, i) => ({ type: "ASSIGN", propertyId: people.id, userId: `u${i}` }) as const))).status).toBe(422);
+        // Duas pessoas no mesmo campo de pessoa podem.
+        expect((await rule(done, { type: "ASSIGN", propertyId: people.id, userId: bia.user.id }, { type: "ASSIGN", propertyId: people.id, userId: ana.user.id })).status).toBe(201);
+
+        await prisma.boardAutomation.deleteMany();
+        await rule(done, { type: "CHECK", propertyId: checked.id, checked: true }, { type: "SET_TODAY", propertyId: doneAt.id });
+        await prisma.databaseProperty.delete({ where: { id: doneAt.id } });
+        expect((await move(board.rows[0].id, "done")).json.automated).toBe(false);
+        expect(await valueOf(board.rows[0].id, checked.id)).toBeNull();
     });
 
     it("recusa regras que não servem para o quadro, convidados e mais de 20", async () => {

@@ -6,7 +6,7 @@ import type { DbProperty } from "@/types/database";
 
 type Ctx = { params: Promise<{ dbId: string }> };
 
-const select = { id: true, trigger: true, action: true, enabled: true } as const;
+const select = { id: true, trigger: true, actions: true, enabled: true } as const;
 
 /** As automações do quadro, da mais antiga para a mais nova: é a ordem em que agem. Convidado não vê. */
 export async function GET(_req: Request, { params }: Ctx) {
@@ -25,7 +25,7 @@ export async function POST(req: Request, { params }: Ctx) {
 
     const body = await readBody(req, automationSchema);
     if (body.error) return body.error;
-    const { trigger, action } = body.data;
+    const { trigger, actions } = body.data;
 
     const [properties, members, count] = await Promise.all([
         prisma.databaseProperty.findMany({ where: { databaseId: dbId } }) as Promise<DbProperty[]>,
@@ -34,9 +34,9 @@ export async function POST(req: Request, { params }: Ctx) {
     ]);
     if (count >= MAX_AUTOMATIONS)
         return Response.json({ error: `O quadro já tem ${MAX_AUTOMATIONS} automações, o máximo. Exclua uma para criar outra.` }, { status: 422 });
-    const problem = automationProblem(trigger, action, properties, members.map((m) => ({ id: m.userId })));
+    const problem = automationProblem(trigger, actions, properties, members.map((m) => ({ id: m.userId })));
     if (problem) return Response.json({ error: problem }, { status: 422 });
 
-    const automation = await prisma.boardAutomation.create({ data: { databaseId: dbId, trigger, action }, select });
+    const automation = await prisma.boardAutomation.create({ data: { databaseId: dbId, trigger, actions }, select });
     return Response.json(automation, { status: 201 });
 }

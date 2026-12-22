@@ -549,7 +549,8 @@ model BoardAutomation {
     databaseId String          @map("database_id")
     database   Database        @relation(fields: [databaseId], references: [id], onDelete: Cascade)
     trigger    Json
-    action     Json
+    /// As ações da regra, na ordem em que agem.
+    actions    Json
     enabled    Boolean         @default(true)
     runs       AutomationRun[]
     createdAt  DateTime        @default(now()) @map("created_at")

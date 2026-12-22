@@ -32,7 +32,10 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("NOTIFY") }),
 ], { error: "Escolha o que a automação faz" });
 
-export const automationSchema = z.object({ trigger: triggerSchema, action: actionSchema });
+/** Ações de uma regra, que agem na ordem da lista. */
+export const MAX_ACTIONS = 5;
+
+export const automationSchema = z.object({ trigger: triggerSchema, actions: z.array(actionSchema).min(1).max(MAX_ACTIONS) });
 
 export type AutomationTrigger = z.infer<typeof triggerSchema>;
 export type AutomationAction = z.infer<typeof actionSchema>;
@@ -40,7 +43,7 @@ export type AutomationAction = z.infer<typeof actionSchema>;
 export interface Automation {
     id: string;
     trigger: AutomationTrigger;
-    action: AutomationAction;
+    actions: AutomationAction[];
     enabled: boolean;
 }
 
@@ -70,16 +73,9 @@ export const ACTION_TYPES: Record<Exclude<AutomationAction["type"], "NOTIFY">, D
     ASSIGN: ["PERSON"],
 };
 
-/** O que está errado na regra para este quadro, ou null se ela pode agir. */
-export function automationProblem(trigger: AutomationTrigger, action: AutomationAction, properties: Property[], people: Pick<Person, "id">[]): string | null {
-    if (trigger.type === "ENTERED") {
-        const status = statusProperty(properties);
-        if (!status) return "O quadro não tem colunas (um campo de seleção).";
-        if (!status.config?.options?.some((o) => o.id === trigger.optionId)) return "A coluna da regra não existe mais.";
-    }
-    if (trigger.type === "OVERDUE" && !dueProperty(properties)) return "O quadro não tem prazo (um campo de data).";
+/** O que está errado na ação para este quadro, ou null se ela pode agir. */
+function actionProblem(action: AutomationAction, properties: Property[], people: Pick<Person, "id">[]): string | null {
     if (action.type === "NOTIFY") return null;
-
     const property = properties.find((p) => p.id === action.propertyId);
     if (!property) return "O campo da regra não existe mais.";
     if (!ACTION_TYPES[action.type].includes(property.type)) return `O campo ${q(property.name)} mudou de tipo.`;
@@ -87,6 +83,42 @@ export function automationProblem(trigger: AutomationTrigger, action: Automation
         return "A opção da regra não existe mais.";
     if (action.type === "ASSIGN" && !people.some((p) => p.id === action.userId)) return "A pessoa da regra não está mais no workspace.";
     return null;
+}
+
+/**
+ * Duas ações que se desfariam: mexer duas vezes no mesmo campo (só pôr pessoas diferentes no mesmo
+ * campo de pessoa vale) ou avisar duas vezes.
+ */
+function conflict(actions: AutomationAction[], properties: Property[]): string | null {
+    const seen = new Map<string, AutomationAction>();
+    for (const action of actions) {
+        if (action.type === "NOTIFY") {
+            if (seen.has("NOTIFY")) return "A regra já avisa os responsáveis.";
+            seen.set("NOTIFY", action);
+            continue;
+        }
+        const before = seen.get(action.propertyId);
+        const ok = !before || (before.type === "ASSIGN" && action.type === "ASSIGN" && before.userId !== action.userId);
+        if (!ok) return `Duas ações mexem em ${q(properties.find((p) => p.id === action.propertyId)?.name ?? "um campo")}.`;
+        seen.set(action.propertyId, action);
+    }
+    return null;
+}
+
+/** O que está errado na regra para este quadro, ou null se ela pode agir. Com qualquer problema, nenhuma das ações age. */
+export function automationProblem(trigger: AutomationTrigger, actions: AutomationAction[], properties: Property[], people: Pick<Person, "id">[]): string | null {
+    if (trigger.type === "ENTERED") {
+        const status = statusProperty(properties);
+        if (!status) return "O quadro não tem colunas (um campo de seleção).";
+        if (!status.config?.options?.some((o) => o.id === trigger.optionId)) return "A coluna da regra não existe mais.";
+    }
+    if (trigger.type === "OVERDUE" && !dueProperty(properties)) return "O quadro não tem prazo (um campo de data).";
+    if (actions.length === 0) return "Escolha pelo menos uma ação.";
+    for (const action of actions) {
+        const problem = actionProblem(action, properties, people);
+        if (problem) return problem;
+    }
+    return conflict(actions, properties);
 }
 
 /** "Quando um card entrar em “Feito”". */
@@ -124,6 +156,9 @@ export function actionText(action: AutomationAction, properties: Property[], peo
     }
 }
 
-/** A regra inteira, numa frase. */
-export const automationText = (rule: Pick<Automation, "trigger" | "action">, properties: Property[], people: Pick<Person, "id" | "name">[]) =>
-    `${triggerText(rule.trigger, properties)}, ${actionText(rule.action, properties, people)}`;
+/** "a, b e c". */
+const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} e ${items.at(-1)}`);
+
+/** A regra inteira, numa frase: "Quando um card entrar em “Feito”, preencher “Concluído em” com a data de hoje e avisar os responsáveis". */
+export const automationText = (rule: Pick<Automation, "trigger" | "actions">, properties: Property[], people: Pick<Person, "id" | "name">[]) =>
+    `${triggerText(rule.trigger, properties)}, ${list(rule.actions.map((a) => actionText(a, properties, people)))}`;
