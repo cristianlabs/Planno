@@ -32,20 +32,41 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("NOTIFY") }),
 ], { error: "Escolha o que a automação faz" });
 
+/** "Só se": o que o card precisa ter para a regra agir. */
+export const conditionSchema = z.discriminatedUnion("type", [
+    /** A opção escolhida no campo de seleção, ou uma das etiquetas ou pessoas do campo. */
+    z.object({ type: z.literal("HAS"), propertyId: id, valueId: id }),
+    z.object({ type: z.literal("LACKS"), propertyId: id, valueId: id }),
+    z.object({ type: z.literal("EMPTY"), propertyId: id }),
+    z.object({ type: z.literal("FILLED"), propertyId: id }),
+    z.object({ type: z.literal("CHECKED"), propertyId: id, checked: z.boolean() }),
+], { error: "Escolha a condição da automação" });
+
 /** Ações de uma regra, que agem na ordem da lista. */
 export const MAX_ACTIONS = 5;
+/** Condições de uma regra. Todas precisam valer. */
+export const MAX_CONDITIONS = 3;
 
-export const automationSchema = z.object({ trigger: triggerSchema, actions: z.array(actionSchema).min(1).max(MAX_ACTIONS) });
+export const automationSchema = z.object({
+    trigger: triggerSchema,
+    conditions: z.array(conditionSchema).max(MAX_CONDITIONS).default([]),
+    actions: z.array(actionSchema).min(1).max(MAX_ACTIONS),
+});
 
 export type AutomationTrigger = z.infer<typeof triggerSchema>;
+export type AutomationCondition = z.infer<typeof conditionSchema>;
 export type AutomationAction = z.infer<typeof actionSchema>;
 
 export interface Automation {
     id: string;
     trigger: AutomationTrigger;
+    conditions: AutomationCondition[];
     actions: AutomationAction[];
     enabled: boolean;
 }
+
+/** A regra em si, sem o que é do registro dela. */
+export type AutomationRule = Pick<Automation, "trigger" | "conditions" | "actions">;
 
 /** Regras por quadro. Cada mudança de card lê todas, então é um limite de bom senso. */
 export const MAX_AUTOMATIONS = 20;
@@ -72,6 +93,70 @@ export const ACTION_TYPES: Record<Exclude<AutomationAction["type"], "NOTIFY">, D
     SET_OPTION: ["SELECT"],
     ASSIGN: ["PERSON"],
 };
+
+const CHOICES: DbProperty["type"][] = ["SELECT", "MULTI_SELECT", "PERSON"];
+const FILLABLE: DbProperty["type"][] = [...CHOICES, "DATE", "TEXT", "NUMBER", "URL", "EMAIL"];
+
+/** Em que tipos de campo cada condição funciona. */
+export const CONDITION_TYPES: Record<AutomationCondition["type"], DbProperty["type"][]> = {
+    HAS: CHOICES,
+    LACKS: CHOICES,
+    EMPTY: FILLABLE,
+    FILLED: FILLABLE,
+    CHECKED: ["CHECKBOX"],
+};
+
+/** O que dá para escolher num campo: as opções dele ou, no de pessoa, os membros. */
+const choicesOf = <P extends Pick<Person, "id">>(property: Property, people: P[]) =>
+    property.type === "PERSON" ? people : (property.config?.options ?? []);
+
+/**
+ * A condição vale para este valor do campo? Opção excluída e pessoa que saiu do workspace não contam:
+ * um campo que só tem isso está vazio, como a tela o mostra.
+ */
+export function conditionMet(condition: AutomationCondition, property: Property, value: unknown, people: Pick<Person, "id">[]): boolean {
+    if (condition.type === "CHECKED") return (value === true) === condition.checked;
+
+    const filled = CHOICES.includes(property.type)
+        ? (Array.isArray(value) ? value : [value]).filter((v) => choicesOf(property, people).some((c) => c.id === v))
+        : [value].filter((v) => v !== null && v !== undefined && String(v).trim() !== "");
+    switch (condition.type) {
+        case "HAS": return filled.includes(condition.valueId);
+        case "LACKS": return !filled.includes(condition.valueId);
+        case "EMPTY": return filled.length === 0;
+        case "FILLED": return filled.length > 0;
+    }
+}
+
+/** O que está errado na condição para este quadro, ou null. */
+function conditionProblem(condition: AutomationCondition, trigger: AutomationTrigger, properties: Property[], people: Pick<Person, "id">[]): string | null {
+    const property = properties.find((p) => p.id === condition.propertyId);
+    if (!property) return "O campo da condição não existe mais.";
+    if (!CONDITION_TYPES[condition.type].includes(property.type)) return `O campo ${q(property.name)} mudou de tipo.`;
+    if (trigger.type === "ENTERED" && property.id === statusProperty(properties)?.id) return "A regra já espera o card entrar numa coluna. Escolha outro campo na condição.";
+    if ((condition.type === "HAS" || condition.type === "LACKS") && !choicesOf(property, people).some((c) => c.id === condition.valueId))
+        return property.type === "PERSON" ? "A pessoa da condição não está mais no workspace." : "A opção da condição não existe mais.";
+    return null;
+}
+
+/** As duas condições, no mesmo campo, nunca valem juntas? */
+function exclusive(a: AutomationCondition, b: AutomationCondition, property?: Property): boolean {
+    if (a.type === "CHECKED" && b.type === "CHECKED") return a.checked !== b.checked;
+    if (a.type === "HAS" && b.type === "HAS") return property?.type === "SELECT" && a.valueId !== b.valueId;
+    const pair = (x: AutomationCondition, y: AutomationCondition) =>
+        (x.type === "EMPTY" && (y.type === "FILLED" || y.type === "HAS")) || (x.type === "HAS" && y.type === "LACKS" && x.valueId === y.valueId);
+    return pair(a, b) || pair(b, a);
+}
+
+/** Condições que se contradizem, com as quais a regra nunca agiria. */
+function contradiction(conditions: AutomationCondition[], properties: Property[]): string | null {
+    for (const [i, a] of conditions.entries()) {
+        const property = properties.find((p) => p.id === a.propertyId);
+        if (conditions.slice(i + 1).some((b) => b.propertyId === a.propertyId && exclusive(a, b, property)))
+            return `As condições de ${q(property?.name ?? "um campo")} nunca valem juntas.`;
+    }
+    return null;
+}
 
 /** O que está errado na ação para este quadro, ou null se ela pode agir. */
 function actionProblem(action: AutomationAction, properties: Property[], people: Pick<Person, "id">[]): string | null {
@@ -106,13 +191,19 @@ function conflict(actions: AutomationAction[], properties: Property[]): string |
 }
 
 /** O que está errado na regra para este quadro, ou null se ela pode agir. Com qualquer problema, nenhuma das ações age. */
-export function automationProblem(trigger: AutomationTrigger, actions: AutomationAction[], properties: Property[], people: Pick<Person, "id">[]): string | null {
+export function automationProblem({ trigger, conditions, actions }: AutomationRule, properties: Property[], people: Pick<Person, "id">[]): string | null {
     if (trigger.type === "ENTERED") {
         const status = statusProperty(properties);
         if (!status) return "O quadro não tem colunas (um campo de seleção).";
         if (!status.config?.options?.some((o) => o.id === trigger.optionId)) return "A coluna da regra não existe mais.";
     }
     if (trigger.type === "OVERDUE" && !dueProperty(properties)) return "O quadro não tem prazo (um campo de data).";
+    for (const condition of conditions) {
+        const problem = conditionProblem(condition, trigger, properties, people);
+        if (problem) return problem;
+    }
+    const never = contradiction(conditions, properties);
+    if (never) return never;
     if (actions.length === 0) return "Escolha pelo menos uma ação.";
     for (const action of actions) {
         const problem = actionProblem(action, properties, people);
@@ -132,6 +223,27 @@ export function triggerText(trigger: AutomationTrigger, properties: Property[]) 
             return "Quando um card for criado";
         case "OVERDUE":
             return "Quando o prazo de um card vencer";
+    }
+}
+
+/** "“Etiquetas” tiver “Cliente”", para vir depois de "se". */
+export function conditionText(condition: AutomationCondition, properties: Property[], people: Pick<Person, "id" | "name">[]) {
+    const property = properties.find((p) => p.id === condition.propertyId);
+    const name = q(property?.name ?? "campo removido");
+    switch (condition.type) {
+        case "HAS":
+        case "LACKS": {
+            const person = property?.type === "PERSON";
+            const choice = property && (person ? people : (property.config?.options ?? [])).find((c) => c.id === condition.valueId)?.name;
+            const verb = property?.type === "SELECT" ? "for" : "tiver";
+            return `${name} ${condition.type === "LACKS" ? "não " : ""}${verb} ${person ? (choice ?? "pessoa removida") : q(choice ?? "opção removida")}`;
+        }
+        case "EMPTY":
+            return `${name} estiver vazio`;
+        case "FILLED":
+            return `${name} estiver preenchido`;
+        case "CHECKED":
+            return `${name} estiver ${condition.checked ? "marcado" : "desmarcado"}`;
     }
 }
 
@@ -159,6 +271,9 @@ export function actionText(action: AutomationAction, properties: Property[], peo
 /** "a, b e c". */
 const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} e ${items.at(-1)}`);
 
-/** A regra inteira, numa frase: "Quando um card entrar em “Feito”, preencher “Concluído em” com a data de hoje e avisar os responsáveis". */
-export const automationText = (rule: Pick<Automation, "trigger" | "actions">, properties: Property[], people: Pick<Person, "id" | "name">[]) =>
-    `${triggerText(rule.trigger, properties)}, ${list(rule.actions.map((a) => actionText(a, properties, people)))}`;
+/** A regra inteira, numa frase: "Quando um card entrar em “Feito”, se “Etiquetas” tiver “Cliente”, avisar os responsáveis". */
+export function automationText(rule: AutomationRule, properties: Property[], people: Pick<Person, "id" | "name">[]) {
+    const conditions = list(rule.conditions.map((c) => conditionText(c, properties, people)));
+    const actions = list(rule.actions.map((a) => actionText(a, properties, people)));
+    return [triggerText(rule.trigger, properties), ...(conditions ? [`se ${conditions}`] : []), actions].join(", ");
+}

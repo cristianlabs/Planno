@@ -4,7 +4,7 @@ import * as automation from "@/app/api/databases/[dbId]/automations/[automationI
 import * as rows from "@/app/api/databases/[dbId]/rows/route";
 import * as values from "@/app/api/databases/[dbId]/values/route";
 import * as cron from "@/app/api/cron/avisos/route";
-import type { AutomationAction, AutomationTrigger } from "@/lib/automations";
+import { conditionMet, type AutomationAction, type AutomationCondition, type AutomationTrigger } from "@/lib/automations";
 import { activityText } from "@/lib/card-history-text";
 import { localDate } from "@/lib/cards";
 import { prisma } from "@/lib/prisma";
@@ -37,6 +37,8 @@ beforeEach(async () => {
 const params = () => ({ dbId: board.db.id });
 const rule = (trigger: AutomationTrigger, ...actions: AutomationAction[]) =>
     call(automations.POST, { params: params(), body: { trigger, actions } });
+const ruleIf = (trigger: AutomationTrigger, conditions: AutomationCondition[], ...actions: AutomationAction[]) =>
+    call(automations.POST, { params: params(), body: { trigger, conditions, actions } });
 const move = (rowId: string, value: string | null) =>
     call(rows.PATCH, { method: "PATCH", params: params(), body: { rowId, propertyId: board.status.id, value } });
 const setValue = (rowId: string, propertyId: string, value: unknown) =>
@@ -174,6 +176,84 @@ describe("automações do quadro", () => {
         expect(await valueOf(board.rows[0].id, checked.id)).toBeNull();
     });
 
+    it("com condições, só age no card em que todas valem", async () => {
+        const tags = await prisma.databaseProperty.create({
+            data: { databaseId: board.db.id, name: "Etiquetas", type: "MULTI_SELECT", order: 6, config: { options: [{ id: "cli", name: "Cliente", color: "blue" }, { id: "int", name: "Interno", color: "gray" }] } },
+        });
+        const created = await ruleIf(
+            { type: "ENTERED", optionId: "done" },
+            [{ type: "HAS", propertyId: tags.id, valueId: "cli" }, { type: "EMPTY", propertyId: people.id }],
+            { type: "CHECK", propertyId: checked.id, checked: true },
+        );
+        expect(created.status).toBe(201);
+        expect(created.json.conditions).toHaveLength(2);
+        const [a, b] = board.rows.map((r) => r.id);
+
+        // Só uma das duas vale: tem a etiqueta, mas já tem responsável.
+        await setValue(a, tags.id, ["int", "cli"]);
+        await setValue(a, people.id, [bia.user.id]);
+        expect((await move(a, "done")).json.automated).toBe(false);
+        expect(await valueOf(a, checked.id)).toBeNull();
+
+        // As duas valem.
+        await setValue(b, tags.id, ["cli"]);
+        expect((await move(b, "done")).json.automated).toBe(true);
+        expect(await valueOf(b, checked.id)).toBe(true);
+        const auto = await prisma.cardActivity.findFirstOrThrow({ where: { rowId: b, actorId: null } });
+        expect((auto.data as { automation: string }).automation)
+            .toBe("Quando um card entrar em “Feito”, se “Etiquetas” tiver “Cliente” e “Responsável” estiver vazio, marcar “Revisado”");
+
+        // A opção da condição foi excluída: a regra para, em vez de agir em todos.
+        await prisma.databaseProperty.update({ where: { id: tags.id }, data: { config: { options: [] } } });
+        await setValue(b, checked.id, false);
+        await move(b, "todo");
+        expect((await move(b, "done")).json.automated).toBe(false);
+    });
+
+    it("a condição vê o que a regra anterior da lista mudou", async () => {
+        const free: AutomationCondition[] = [{ type: "EMPTY", propertyId: people.id }];
+        await ruleIf({ type: "CREATED" }, free, { type: "ASSIGN", propertyId: people.id, userId: bia.user.id });
+        await ruleIf({ type: "CREATED" }, free, { type: "ASSIGN", propertyId: people.id, userId: ana.user.id });
+        const created = await call(rows.POST, { params: params(), body: { values: [{ propertyId: board.title.id, value: "Novo" }] } });
+        expect(await valueOf(created.json.id, people.id)).toEqual([bia.user.id]);
+    });
+
+    it("cada condição, com valor, sem valor e com o que não existe mais", () => {
+        const field = (type: string) => ({ id: "f", name: "F", type, order: 0, config: { options: [{ id: "x", name: "X", color: "" }, { id: "y", name: "Y", color: "" }] } }) as never;
+        const met = (type: string, condition: object, value: unknown) =>
+            conditionMet({ propertyId: "f", ...condition } as AutomationCondition, field(type), value, [{ id: "p" }]);
+        const has = { type: "HAS", valueId: "x" }, lacks = { type: "LACKS", valueId: "x" }, empty = { type: "EMPTY" }, filled = { type: "FILLED" };
+
+        expect([met("SELECT", has, "x"), met("SELECT", has, "y"), met("SELECT", has, null)]).toEqual([true, false, false]);
+        expect([met("SELECT", lacks, "x"), met("SELECT", lacks, "y"), met("SELECT", lacks, undefined)]).toEqual([false, true, true]);
+        expect([met("MULTI_SELECT", has, ["y", "x"]), met("MULTI_SELECT", lacks, []), met("MULTI_SELECT", empty, [])]).toEqual([true, true, true]);
+        // Quem saiu do workspace e opção excluída não contam.
+        expect([met("PERSON", empty, ["saiu"]), met("PERSON", filled, ["saiu", "p"]), met("SELECT", empty, "excluida")]).toEqual([true, true, true]);
+        expect([met("TEXT", empty, "  "), met("NUMBER", filled, 0), met("DATE", filled, "2026-12-24")]).toEqual([true, true, true]);
+        // Caixa nunca mexida está desmarcada.
+        expect([met("CHECKBOX", { type: "CHECKED", checked: false }, null), met("CHECKBOX", { type: "CHECKED", checked: true }, true)]).toEqual([true, true]);
+    });
+
+    it("recusa condições que não servem, se contradizem ou passam de 3", async () => {
+        const done = { type: "ENTERED", optionId: "done" } as const;
+        const notify = { type: "NOTIFY" } as const;
+        const refused = async (...conditions: AutomationCondition[]) => {
+            const res = await ruleIf(done, conditions, notify);
+            expect(res.status).toBe(422);
+            return res.json.error;
+        };
+        expect(await refused({ type: "EMPTY", propertyId: "nada" })).toBe("O campo da condição não existe mais.");
+        expect(await refused({ type: "EMPTY", propertyId: checked.id })).toBe("O campo “Revisado” mudou de tipo.");
+        expect(await refused({ type: "HAS", propertyId: people.id, valueId: "fora" })).toBe("A pessoa da condição não está mais no workspace.");
+        expect(await refused({ type: "HAS", propertyId: board.status.id, valueId: "todo" })).toMatch(/^A regra já espera/);
+        expect(await refused({ type: "FILLED", propertyId: due.id }, { type: "EMPTY", propertyId: due.id })).toBe("As condições de “Prazo” nunca valem juntas.");
+        expect(await refused({ type: "LACKS", propertyId: people.id, valueId: bia.user.id }, { type: "HAS", propertyId: people.id, valueId: bia.user.id })).toMatch(/nunca valem juntas/);
+        await refused(...Array.from({ length: 4 }, () => ({ type: "FILLED", propertyId: due.id }) as const));
+        // Duas pessoas no mesmo card podem, e a coluna vale quando o gatilho é outro.
+        expect((await ruleIf(done, [{ type: "HAS", propertyId: people.id, valueId: ana.user.id }, { type: "HAS", propertyId: people.id, valueId: bia.user.id }], notify)).status).toBe(201);
+        expect((await ruleIf({ type: "OVERDUE" }, [{ type: "HAS", propertyId: board.status.id, valueId: "doing" }], notify)).status).toBe(201);
+    });
+
     it("recusa regras que não servem para o quadro, convidados e mais de 20", async () => {
         expect((await rule({ type: "ENTERED", optionId: "nada" }, { type: "NOTIFY" })).status).toBe(422);
         expect((await rule({ type: "CREATED" }, { type: "SET_TODAY", propertyId: checked.id })).json.error).toBe("O campo “Revisado” mudou de tipo.");
@@ -236,6 +316,21 @@ describe("automações de prazo vencido", () => {
         await setValue(late.id, due.id, localDate(-3));
         expect((await runOverdueAutomations()).cards).toBe(1);
         expect(await valueOf(late.id, checked.id)).toBe(true);
+    });
+
+    it("a condição do prazo vencido é conferida uma vez por prazo", async () => {
+        await prisma.boardAutomation.deleteMany();
+        await ruleIf({ type: "OVERDUE" }, [{ type: "EMPTY", propertyId: people.id }], { type: "CHECK", propertyId: checked.id, checked: true });
+        const [free, taken] = board.rows.map((r) => r.id);
+        await setValue(free, due.id, localDate(-1));
+        await setValue(taken, due.id, localDate(-1));
+        await setValue(free, people.id, []);
+        await runOverdueAutomations();
+        expect([await valueOf(free, checked.id), await valueOf(taken, checked.id)]).toEqual([true, null]);
+
+        await setValue(taken, people.id, []);
+        await runOverdueAutomations();
+        expect(await valueOf(taken, checked.id)).toBeNull();
     });
 
     it("não age em prazo de hoje, sem prazo, nem vencido há mais de 7 dias", async () => {

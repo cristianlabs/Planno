@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, X, Zap } from "lucide-react";
 import {
-    ACTION_TYPES, automationProblem, automationText, MAX_ACTIONS, MAX_AUTOMATIONS, statusProperty,
-    type Automation, type AutomationAction, type AutomationTrigger,
+    ACTION_TYPES, automationProblem, automationText, CONDITION_TYPES, MAX_ACTIONS, MAX_AUTOMATIONS, MAX_CONDITIONS, statusProperty,
+    type Automation, type AutomationAction, type AutomationCondition, type AutomationRule, type AutomationTrigger,
 } from "@/lib/automations";
 import { Button } from "@/components/ui/Button";
+import type { DbProperty } from "@/types/database";
 import type { DatabaseController } from "./useDatabase";
 
 /** As ações como a pessoa escolhe: marcar e desmarcar são duas escolhas da mesma ação. */
@@ -34,6 +35,35 @@ interface ActionDraft {
     valueId: string;
 }
 
+/** As condições como a pessoa escolhe, na ordem do menu. */
+type TestKind = "HAS" | "LACKS" | "FILLED" | "EMPTY" | "CHECKED_ON" | "CHECKED_OFF";
+
+const TESTS: TestKind[] = ["HAS", "LACKS", "FILLED", "EMPTY", "CHECKED_ON", "CHECKED_OFF"];
+
+const testType = (test: TestKind) => (test === "CHECKED_ON" || test === "CHECKED_OFF" ? "CHECKED" : test);
+const testsFor = (property: DbProperty) => TESTS.filter((t) => CONDITION_TYPES[testType(t)].includes(property.type));
+
+function testLabel(test: TestKind, property: DbProperty) {
+    switch (test) {
+        case "HAS": return property.type === "SELECT" ? "é" : "tem";
+        case "LACKS": return property.type === "SELECT" ? "não é" : "não tem";
+        case "FILLED": return "está preenchido";
+        case "EMPTY": return "está vazio";
+        case "CHECKED_ON": return "está marcado";
+        case "CHECKED_OFF": return "está desmarcado";
+    }
+}
+
+/** Uma condição como está no formulário, como em `ActionDraft`. */
+interface ConditionDraft {
+    key: number;
+    fieldId: string;
+    test: TestKind;
+    valueId: string;
+}
+
+const addClass = "mt-2 flex items-center gap-1 rounded px-1 py-1 text-xs font-medium text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-950";
+const removeClass = "mt-5 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800";
 const selectClass = "w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-500 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900";
 
 interface AutomationsDialogProps {
@@ -55,6 +85,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
     const [triggerType, setTriggerType] = useState<AutomationTrigger["type"]>(status ? "ENTERED" : "CREATED");
     const [triggerOption, setTriggerOption] = useState(columns.at(-1)?.id ?? "");
     const [drafts, setDrafts] = useState<ActionDraft[]>([{ key: 0, kind: "SET_TODAY", fieldId: "", valueId: "" }]);
+    const [tests, setTests] = useState<ConditionDraft[]>([]);
     const nextKey = useRef(1);
 
     useEffect(() => { dialogRef.current?.focus(); }, []);
@@ -96,8 +127,43 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
     });
 
     const trigger: AutomationTrigger = triggerType === "ENTERED" ? { type: "ENTERED", optionId: triggerOption || (columns[0]?.id ?? "") } : { type: triggerType };
-    const actions = forms.flatMap((f) => (f.action ? [f.action] : []));
-    const problem = actions.length < forms.length ? "Escolha o campo e o valor de cada ação." : automationProblem(trigger, actions, properties, people);
+
+    // A coluna fica de fora quando a regra já espera o card entrar numa.
+    const testable = properties.filter((p) => testsFor(p).length > 0 && !(triggerType === "ENTERED" && p.id === status?.id));
+    const conditionForms = tests.map((draft) => {
+        const field = testable.find((p) => p.id === draft.fieldId) ?? testable[0];
+        const options = field ? testsFor(field) : [];
+        const test = options.find((t) => t === draft.test) ?? options[0];
+        const values = test !== "HAS" && test !== "LACKS" ? [] : field?.type === "PERSON" ? people : (field?.config?.options ?? []);
+        const value = values.find((v) => v.id === draft.valueId) ?? values[0];
+        const condition: AutomationCondition | null =
+            !field || !test ? null
+            : test === "CHECKED_ON" || test === "CHECKED_OFF" ? { type: "CHECKED", propertyId: field.id, checked: test === "CHECKED_ON" }
+            : test === "EMPTY" || test === "FILLED" ? { type: test, propertyId: field.id }
+            : !value ? null
+            : { type: test, propertyId: field.id, valueId: value.id };
+        return { draft, field, options, test, values, value, condition };
+    });
+
+    const rule: AutomationRule = {
+        trigger,
+        conditions: conditionForms.flatMap((f) => (f.condition ? [f.condition] : [])),
+        actions: forms.flatMap((f) => (f.action ? [f.action] : [])),
+    };
+    const problem =
+        rule.conditions.length < conditionForms.length ? "Escolha o campo e o valor de cada condição."
+        : rule.actions.length < forms.length ? "Escolha o campo e o valor de cada ação."
+        : automationProblem(rule, properties, people);
+
+    const changeTest = (key: number, patch: Partial<ConditionDraft>) =>
+        setTests((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+    // A condição nova começa por um campo que ainda não está em outra, de preferência com valores para escolher.
+    const addTest = () => {
+        const free = testable.filter((p) => !conditionForms.some((f) => f.field?.id === p.id));
+        const field = free.find((p) => CONDITION_TYPES.HAS.includes(p.type)) ?? free[0] ?? testable[0];
+        setTests((prev) => [...prev, { key: nextKey.current++, fieldId: field?.id ?? "", test: "HAS", valueId: "" }]);
+    };
+    const removeTest = (key: number) => setTests((prev) => prev.filter((d) => d.key !== key));
 
     const change = (key: number, patch: Partial<ActionDraft>) =>
         setDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
@@ -129,7 +195,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
 
     async function create() {
         if (problem) return;
-        const created: Automation | null = await request(url, "POST", { trigger, actions });
+        const created: Automation | null = await request(url, "POST", rule);
         if (created) setList((prev) => [...(prev ?? []), created]);
     }
 
@@ -174,7 +240,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                 {list && list.length > 0 && (
                     <ul className="divide-y divide-neutral-100 border-y border-neutral-100 dark:divide-neutral-800 dark:border-neutral-800">
                         {list.map((rule) => {
-                            const broken = automationProblem(rule.trigger, rule.actions, properties, people);
+                            const broken = automationProblem(rule, properties, people);
                             return (
                                 <li key={rule.id} className="flex items-start gap-3 py-2.5">
                                     <input
@@ -227,6 +293,52 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                         )}
                     </div>
 
+                    {conditionForms.length > 0 && (
+                        <ul className="mt-3 space-y-2">
+                            {conditionForms.map(({ draft, field, options, test, values, value }, index) => (
+                                <li key={draft.key} className="flex items-start gap-2">
+                                    <div className="grid flex-1 gap-2 sm:grid-cols-3">
+                                        <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                            {index === 0 ? "Só se" : "E se"}
+                                            <select value={field?.id ?? ""} onChange={(e) => changeTest(draft.key, { fieldId: e.target.value })} className={selectClass}>
+                                                {testable.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === status?.id ? " (colunas)" : ""}</option>)}
+                                            </select>
+                                        </label>
+                                        <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                            Condição
+                                            <select value={test ?? ""} onChange={(e) => changeTest(draft.key, { test: e.target.value as TestKind })} className={selectClass}>
+                                                {field && options.map((t) => <option key={t} value={t}>{testLabel(t, field)}</option>)}
+                                            </select>
+                                        </label>
+                                        {(test === "HAS" || test === "LACKS") && (
+                                            <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                                {field?.type === "PERSON" ? "Pessoa" : "Opção"}
+                                                <select value={value?.id ?? ""} onChange={(e) => changeTest(draft.key, { valueId: e.target.value })} className={selectClass}>
+                                                    {values.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                                </select>
+                                            </label>
+                                        )}
+                                    </div>
+                                    <button type="button" onClick={() => removeTest(draft.key)} aria-label={`Tirar a condição ${index + 1}`} className={removeClass}>
+                                        <X className="h-4 w-4" />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {conditionForms.length < MAX_CONDITIONS && testable.length > 0 && (
+                        <button type="button" onClick={addTest} className={addClass}>
+                            <Plus className="h-3.5 w-3.5" />{conditionForms.length === 0 ? "Só se… (condição)" : "Adicionar outra condição"}
+                        </button>
+                    )}
+                    {conditionForms.length > 0 && triggerType !== "ENTERED" && (
+                        <p className="mt-1 px-1 text-xs text-neutral-500">
+                            {triggerType === "CREATED"
+                                ? "Vale o que o card já tem ao ser criado, e não o que for preenchido depois."
+                                : "É conferida uma vez, na manhã seguinte ao prazo. Se não valer ali, a regra não age nesse prazo."}
+                        </p>
+                    )}
+
                     <ol className="mt-3 space-y-2">
                         {forms.map(({ draft, fields, field, values, value }, index) => (
                             <li key={draft.key} className="flex items-start gap-2">
@@ -259,7 +371,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                                         type="button"
                                         onClick={() => removeAction(draft.key)}
                                         aria-label={`Tirar a ação ${index + 1}`}
-                                        className="mt-5 rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800"
+                                        className={removeClass}
                                     >
                                         <X className="h-4 w-4" />
                                     </button>
@@ -268,13 +380,13 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                         ))}
                     </ol>
                     {forms.length < MAX_ACTIONS && (
-                        <button type="button" onClick={addAction} className="mt-2 flex items-center gap-1 rounded px-1 py-1 text-xs font-medium text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-950">
+                        <button type="button" onClick={addAction} className={addClass}>
                             <Plus className="h-3.5 w-3.5" />Adicionar outra ação
                         </button>
                     )}
                     {!problem && (
                         <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950 dark:text-violet-200">
-                            {automationText({ trigger, actions }, properties, people)}.
+                            {automationText(rule, properties, people)}.
                         </p>
                     )}
                     {problem && <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">{problem}</p>}

@@ -549,6 +549,8 @@ model BoardAutomation {
     databaseId String          @map("database_id")
     database   Database        @relation(fields: [databaseId], references: [id], onDelete: Cascade)
     trigger    Json
+    /// O que o card precisa ter para a regra agir. Vazio: age sempre.
+    conditions Json            @default("[]")
     /// As ações da regra, na ordem em que agem.
     actions    Json
     enabled    Boolean         @default(true)

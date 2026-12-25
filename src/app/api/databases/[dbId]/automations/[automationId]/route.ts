@@ -19,7 +19,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
         const automation = await prisma.boardAutomation.update({
             where: { id: automationId, databaseId: dbId },
             data: { enabled: body.data.enabled },
-            select: { id: true, trigger: true, actions: true, enabled: true },
+            select: { id: true, trigger: true, conditions: true, actions: true, enabled: true },
         });
         return Response.json(automation);
     } catch (e) {

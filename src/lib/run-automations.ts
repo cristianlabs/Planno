@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import {
-    automationProblem, automationSchema, automationText, dueProperty, OVERDUE_DAYS, statusProperty,
+    automationProblem, automationSchema, automationText, conditionMet, dueProperty, OVERDUE_DAYS, statusProperty,
     type AutomationAction, type AutomationTrigger,
 } from "@/lib/automations";
 import { boardChanged } from "@/lib/board";
@@ -108,7 +108,10 @@ export async function runAutomations(tx: Tx, { databaseId, rowId, actorId, event
     let changed = false;
     const notify: Prisma.NotificationCreateManyInput[] = [];
     for (const rule of rules) {
-        if (automationProblem(rule.trigger, rule.actions, properties, people)) continue;
+        if (automationProblem(rule, properties, people)) continue;
+        // Vale o card como está agora, já com o que as regras anteriores da lista mudaram.
+        const applies = rule.conditions.every((c) => conditionMet(c, properties.find((p) => p.id === c.propertyId)!, values.get(c.propertyId), people));
+        if (!applies) continue;
         const text = automationText(rule, properties, people);
         /** Quem esta regra pôs no card: já recebe o aviso de atribuição, e não um segundo. */
         const assigned = new Set<string>();
