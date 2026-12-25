@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as automations from "@/app/api/databases/[dbId]/automations/route";
 import * as automation from "@/app/api/databases/[dbId]/automations/[automationId]/route";
 import * as rows from "@/app/api/databases/[dbId]/rows/route";
+import * as checklistItem from "@/app/api/databases/[dbId]/rows/[rowId]/checklist/[itemId]/route";
 import * as values from "@/app/api/databases/[dbId]/values/route";
 import * as cron from "@/app/api/cron/avisos/route";
 import { conditionMet, type AutomationAction, type AutomationCondition, type AutomationTrigger } from "@/lib/automations";
 import { activityText } from "@/lib/card-history-text";
 import { localDate } from "@/lib/cards";
 import { prisma } from "@/lib/prisma";
-import { runOverdueAutomations } from "@/lib/run-automations";
+import { runChecklistAutomations, runOverdueAutomations } from "@/lib/run-automations";
 import { addMember, call, flushAfter, loginAs, makeBoard, makeUser } from "./helpers";
 import { state } from "./state";
 
@@ -283,6 +284,93 @@ describe("automações do quadro", () => {
         const res = await call(automation.DELETE, { method: "DELETE", params: { dbId: other.db.id, automationId: mine.json.id } });
         expect(res.status).toBe(404);
         expect(await prisma.boardAutomation.count()).toBe(1);
+    });
+});
+
+describe("automações de checklist toda marcada", () => {
+    let card: string;
+    let items: string[];
+    const itemParams = (itemId: string) => ({ dbId: board.db.id, rowId: card, itemId });
+    const mark = (itemId: string, done = true) => call(checklistItem.PATCH, { method: "PATCH", params: itemParams(itemId), body: { done } });
+    const remove = (itemId: string) => call(checklistItem.DELETE, { method: "DELETE", params: itemParams(itemId) });
+    const statusOf = () => valueOf(card, board.status.id);
+
+    beforeEach(async () => {
+        card = board.rows[0].id;
+        items = [];
+        for (const [order, text] of ["Um", "Dois"].entries()) items.push((await prisma.checklistItem.create({ data: { rowId: card, text, order } })).id);
+        // Outro card do quadro, com item pendente: não pode atrapalhar.
+        await prisma.checklistItem.create({ data: { rowId: board.rows[1].id, text: "Outro" } });
+        expect((await rule({ type: "CHECKLIST_DONE" }, { type: "SET_OPTION", propertyId: board.status.id, optionId: "done" }, { type: "NOTIFY" })).status).toBe(201);
+        await setValue(card, people.id, [bia.user.id]);
+        await prisma.notification.deleteMany();
+    });
+
+    it("move o card quando o último item é marcado, avisa e conta no histórico", async () => {
+        expect((await mark(items[0])).json.automated).toBe(false);
+        expect(await statusOf()).toBeNull();
+
+        expect((await mark(items[1])).json).toMatchObject({ done: true, automated: true });
+        expect(await statusOf()).toBe("done");
+        expect(await prisma.notification.findMany()).toMatchObject([{ userId: bia.user.id, type: "AUTOMATION", data: { event: "teve a checklist toda marcada" } }]);
+        const auto = await prisma.cardActivity.findFirstOrThrow({ where: { rowId: card, actorId: null } });
+        expect((auto.data as { automation: string }).automation)
+            .toBe("Quando a checklist de um card ficar toda marcada, mover para “Feito” e avisar os responsáveis");
+        await flushAfter();
+    });
+
+    it("age de novo se um item for desmarcado e marcado, mas não ao mexer num que já estava marcado", async () => {
+        await mark(items[0]);
+        await mark(items[1]);
+        await move(card, "doing");
+        expect((await mark(items[1])).json.automated).toBe(false);
+        expect((await call(checklistItem.PATCH, { method: "PATCH", params: itemParams(items[1]), body: { text: "Dois!" } })).json.automated).toBe(false);
+        expect(await statusOf()).toBe("doing");
+
+        expect((await mark(items[1], false)).json.automated).toBe(false);
+        expect((await mark(items[1])).json.automated).toBe(true);
+        expect(await statusOf()).toBe("done");
+        await flushAfter();
+    });
+
+    it("excluir o item que faltava completa a checklist; excluir um marcado ou o último, não", async () => {
+        await mark(items[0]);
+        expect((await remove(items[1])).json).toEqual({ ok: true, automated: true });
+        expect(await statusOf()).toBe("done");
+
+        await move(card, "doing");
+        expect((await remove(items[0])).json.automated).toBe(false);
+        const only = await prisma.checklistItem.create({ data: { rowId: card, text: "Só este" } });
+        expect((await remove(only.id)).json.automated).toBe(false);
+        expect(await statusOf()).toBe("doing");
+        await flushAfter();
+    });
+
+    it("duas pessoas marcando os dois últimos itens ao mesmo tempo: a segunda vê o item da primeira", async () => {
+        // Card já marcado como mudado: o gatilho do banco não o trava de novo, e só a trava da regra protege.
+        await prisma.$executeRaw`UPDATE database_rows SET changed_pending = true WHERE id = ${card}`;
+        let second: ReturnType<typeof mark> | undefined;
+        await prisma.$transaction(async (tx) => {
+            // A primeira marcou o item dela, mas ainda não terminou de gravar.
+            await tx.checklistItem.update({ where: { id: items[0] }, data: { done: true } });
+            expect(await runChecklistAutomations(tx, board.db.id, card, bia.user.id)).toEqual({ changed: false, notifications: [] });
+            second = mark(items[1]);
+            await new Promise((r) => setTimeout(r, 300));
+        });
+        expect((await second!).json.automated).toBe(true);
+        expect(await statusOf()).toBe("done");
+        await flushAfter();
+    });
+
+    it("aceita condição na coluna", async () => {
+        await prisma.boardAutomation.deleteMany();
+        await ruleIf({ type: "CHECKLIST_DONE" }, [{ type: "HAS", propertyId: board.status.id, valueId: "doing" }], { type: "SET_OPTION", propertyId: board.status.id, optionId: "done" });
+        for (const id of items) await mark(id);
+        expect(await statusOf()).toBeNull();
+        await mark(items[1], false);
+        await move(card, "doing");
+        await mark(items[1]);
+        expect(await statusOf()).toBe("done");
     });
 });
 

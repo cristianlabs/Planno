@@ -15,6 +15,8 @@ export const triggerSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("CREATED") }),
     /** O prazo (o primeiro campo de data) passou e o card não está numa coluna de concluídos. */
     z.object({ type: z.literal("OVERDUE") }),
+    /** O último item que faltava na checklist do card foi marcado, ou excluído. */
+    z.object({ type: z.literal("CHECKLIST_DONE") }),
 ], { error: "Escolha quando a automação age" });
 
 export const actionSchema = z.discriminatedUnion("type", [
@@ -223,6 +225,8 @@ export function triggerText(trigger: AutomationTrigger, properties: Property[]) 
             return "Quando um card for criado";
         case "OVERDUE":
             return "Quando o prazo de um card vencer";
+        case "CHECKLIST_DONE":
+            return "Quando a checklist de um card ficar toda marcada";
     }
 }
 

@@ -296,14 +296,16 @@ export function useDatabase(initial: DatabaseData, people: Person[]) {
 
         async updateChecklistItem(rowId: string, item: ChecklistItem, data: Partial<Pick<ChecklistItem, "text" | "done">>) {
             setChecklist(rowId, (items) => items.map((i) => (i.id === item.id ? { ...i, ...data } : i)));
-            const saved = await send<ChecklistItem>("PATCH", `/rows/${rowId}/checklist/${item.id}`, data);
+            const saved = await send<ChecklistItem & { automated?: boolean }>("PATCH", `/rows/${rowId}/checklist/${item.id}`, data);
             if (!saved) setChecklist(rowId, (items) => items.map((i) => (i.id === item.id ? item : i)));
+            await afterSave(saved);
         },
 
         async deleteChecklistItem(rowId: string, item: ChecklistItem) {
             setChecklist(rowId, (items) => items.filter((i) => i.id !== item.id));
-            const ok = await send("DELETE", `/rows/${rowId}/checklist/${item.id}`);
-            if (!ok) setChecklist(rowId, (items) => [...items, item].sort((a, b) => a.order - b.order));
+            const saved = await send<{ automated?: boolean }>("DELETE", `/rows/${rowId}/checklist/${item.id}`);
+            if (!saved) setChecklist(rowId, (items) => [...items, item].sort((a, b) => a.order - b.order));
+            await afterSave(saved);
         },
 
         /** `items` é a lista já na nova ordem. Só o item movido é gravado, entre os vizinhos. */

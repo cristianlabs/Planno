@@ -17,7 +17,8 @@ type Tx = Prisma.TransactionClient;
 export type AutomationEvent =
     | { type: "CREATED" }
     | { type: "ENTERED"; optionId: string }
-    | { type: "OVERDUE"; due: string };
+    | { type: "OVERDUE"; due: string }
+    | { type: "CHECKLIST_DONE" };
 
 export interface AutomationResult {
     /** Alguma regra mudou o card: a tela de quem fez a mudança busca de novo. */
@@ -56,6 +57,8 @@ function eventText(event: AutomationEvent, properties: DbProperty[]) {
             return `entrou em “${statusProperty(properties)?.config?.options?.find((o) => o.id === event.optionId)?.name ?? "outra coluna"}”`;
         case "OVERDUE":
             return `venceu em ${event.due.split("-").reverse().slice(0, 2).join("/")}`;
+        case "CHECKLIST_DONE":
+            return "teve a checklist toda marcada";
     }
 }
 
@@ -163,6 +166,19 @@ export async function runAutomations(tx: Tx, { databaseId, rowId, actorId, event
 
     const notifications = notify.length ? await tx.notification.createManyAndReturn({ data: notify }) : [];
     return { changed, notifications };
+}
+
+/**
+ * Chame depois de marcar ou excluir um item que faltava, na mesma transação: se a checklist ficou
+ * toda marcada, roda as regras que esperam por isso. Trava o card antes de contar: se duas pessoas
+ * marcam os dois últimos itens ao mesmo tempo, a segunda espera e vê o da primeira. O gatilho do banco
+ * que marca o card como mudado quase sempre já o trava, mas não quando o card estava marcado antes.
+ */
+export async function runChecklistAutomations(tx: Tx, databaseId: string, rowId: string, actorId: string): Promise<AutomationResult> {
+    await tx.$queryRaw`SELECT id FROM database_rows WHERE id = ${rowId} FOR NO KEY UPDATE`;
+    const items = await tx.checklistItem.groupBy({ by: ["done"], where: { rowId } });
+    if (items.length !== 1 || !items[0].done) return NONE;
+    return runAutomations(tx, { databaseId, rowId, actorId, events: [{ type: "CHECKLIST_DONE" }] });
 }
 
 /** Cards vistos por chamada da rotina diária. O que sobrar fica para a próxima. */

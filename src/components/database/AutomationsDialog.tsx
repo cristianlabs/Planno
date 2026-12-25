@@ -7,6 +7,7 @@ import {
     ACTION_TYPES, automationProblem, automationText, CONDITION_TYPES, MAX_ACTIONS, MAX_AUTOMATIONS, MAX_CONDITIONS, statusProperty,
     type Automation, type AutomationAction, type AutomationCondition, type AutomationRule, type AutomationTrigger,
 } from "@/lib/automations";
+import { isDoneColumn } from "@/lib/cards";
 import { Button } from "@/components/ui/Button";
 import type { DbProperty } from "@/types/database";
 import type { DatabaseController } from "./useDatabase";
@@ -34,6 +35,8 @@ interface ActionDraft {
     fieldId: string;
     valueId: string;
 }
+
+const INITIAL_DRAFTS: ActionDraft[] = [{ key: 0, kind: "SET_TODAY", fieldId: "", valueId: "" }];
 
 /** As condições como a pessoa escolhe, na ordem do menu. */
 type TestKind = "HAS" | "LACKS" | "FILLED" | "EMPTY" | "CHECKED_ON" | "CHECKED_OFF";
@@ -84,7 +87,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
     const columns = status?.config?.options ?? [];
     const [triggerType, setTriggerType] = useState<AutomationTrigger["type"]>(status ? "ENTERED" : "CREATED");
     const [triggerOption, setTriggerOption] = useState(columns.at(-1)?.id ?? "");
-    const [drafts, setDrafts] = useState<ActionDraft[]>([{ key: 0, kind: "SET_TODAY", fieldId: "", valueId: "" }]);
+    const [drafts, setDrafts] = useState(INITIAL_DRAFTS);
     const [tests, setTests] = useState<ConditionDraft[]>([]);
     const nextKey = useRef(1);
 
@@ -154,6 +157,23 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
         rule.conditions.length < conditionForms.length ? "Escolha o campo e o valor de cada condição."
         : rule.actions.length < forms.length ? "Escolha o campo e o valor de cada ação."
         : automationProblem(rule, properties, people);
+
+    /**
+     * As regras que esperam por uma coluna não agem quando é esta regra que move o card para ela. É
+     * fácil esperar o contrário, então a tela avisa antes de criar.
+     */
+    const target = rule.actions.find((a) => a.type === "SET_OPTION" && a.propertyId === status?.id);
+    const skipped = target?.type === "SET_OPTION" && list?.some((r) => r.enabled && r.trigger.type === "ENTERED" && r.trigger.optionId === target.optionId)
+        ? columns.find((o) => o.id === target.optionId)
+        : undefined;
+
+    /** Com a checklist pronta, o mais comum é concluir o card: é a sugestão, se a pessoa ainda não mexeu nas ações. */
+    function chooseTrigger(type: AutomationTrigger["type"]) {
+        setTriggerType(type);
+        const done = columns.find(isDoneColumn);
+        if (type !== "CHECKLIST_DONE" || !status || !done) return;
+        setDrafts((prev) => (prev === INITIAL_DRAFTS ? [{ key: 0, kind: "SET_OPTION", fieldId: status.id, valueId: done.id }] : prev));
+    }
 
     const changeTest = (key: number, patch: Partial<ConditionDraft>) =>
         setTests((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
@@ -277,9 +297,10 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                     <div className="grid gap-3 sm:grid-cols-2">
                         <label className="flex flex-col gap-1 text-xs text-neutral-500">
                             Quando
-                            <select value={triggerType} onChange={(e) => setTriggerType(e.target.value as AutomationTrigger["type"])} className={selectClass}>
+                            <select value={triggerType} onChange={(e) => chooseTrigger(e.target.value as AutomationTrigger["type"])} className={selectClass}>
                                 {status && <option value="ENTERED">Um card entrar numa coluna</option>}
                                 <option value="CREATED">Um card for criado</option>
+                                <option value="CHECKLIST_DONE">A checklist ficar toda marcada</option>
                                 <option value="OVERDUE">O prazo de um card vencer</option>
                             </select>
                         </label>
@@ -331,7 +352,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                             <Plus className="h-3.5 w-3.5" />{conditionForms.length === 0 ? "Só se… (condição)" : "Adicionar outra condição"}
                         </button>
                     )}
-                    {conditionForms.length > 0 && triggerType !== "ENTERED" && (
+                    {conditionForms.length > 0 && (triggerType === "CREATED" || triggerType === "OVERDUE") && (
                         <p className="mt-1 px-1 text-xs text-neutral-500">
                             {triggerType === "CREATED"
                                 ? "Vale o que o card já tem ao ser criado, e não o que for preenchido depois."
@@ -387,6 +408,11 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                     {!problem && (
                         <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950 dark:text-violet-200">
                             {automationText(rule, properties, people)}.
+                        </p>
+                    )}
+                    {!problem && skipped && (
+                        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                            As automações de quando um card entra em “{skipped.name}” não vão agir quando esta regra o mover. Se quiser o mesmo efeito, acrescente aqui as ações delas.
                         </p>
                     )}
                     {problem && <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">{problem}</p>}
