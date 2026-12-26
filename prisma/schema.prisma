@@ -561,13 +561,14 @@ model BoardAutomation {
     @@map("board_automations")
 }
 
-/// Uma regra de prazo vencido que já agiu num card, para não agir de novo no mesmo prazo.
+/// Uma regra da rotina diária (prazo vencido ou card parado) que já agiu num card, para não agir de novo pelo mesmo motivo.
 model AutomationRun {
     automationId String          @map("automation_id")
     automation   BoardAutomation @relation(fields: [automationId], references: [id], onDelete: Cascade)
     rowId        String          @map("row_id")
     row          DatabaseRow     @relation(fields: [rowId], references: [id], onDelete: Cascade)
     /// O prazo do card quando a regra agiu ("2026-12-04"). Se o prazo mudar e vencer de novo, ela age de novo.
+    /// Nas regras de card parado, quando ele entrou na coluna ("2026-12-04T13:00:00.000Z").
     due          String
     createdAt    DateTime        @default(now()) @map("created_at")
 

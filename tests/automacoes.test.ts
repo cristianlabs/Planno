@@ -9,7 +9,7 @@ import { conditionMet, type AutomationAction, type AutomationCondition, type Aut
 import { activityText } from "@/lib/card-history-text";
 import { localDate } from "@/lib/cards";
 import { prisma } from "@/lib/prisma";
-import { runChecklistAutomations, runOverdueAutomations } from "@/lib/run-automations";
+import { runChecklistAutomations, runOverdueAutomations, runStaleAutomations } from "@/lib/run-automations";
 import { addMember, call, flushAfter, loginAs, makeBoard, makeUser } from "./helpers";
 import { state } from "./state";
 
@@ -433,6 +433,123 @@ describe("automações de prazo vencido", () => {
         const before = (await prisma.database.findUniqueOrThrow({ where: { id: board.db.id } })).version;
         const res = await cron.GET(new Request("http://localhost/api/cron/avisos", { headers: { authorization: "Bearer segredo" } }));
         expect((await res.json()).automations).toEqual({ cards: 1, notifications: 1, failed: 0 });
+        expect((await prisma.database.findUniqueOrThrow({ where: { id: board.db.id } })).version).toBeGreaterThan(before);
+    });
+});
+
+describe("automações de card parado", () => {
+    let card: string;
+    /** Como se o card tivesse entrado na coluna `days` dias atrás, às `hour` de Brasília. */
+    const enteredAgo = async (rowId: string, days: number, hour = "12:00") => {
+        // As mudanças de antes vão junto, para a última continuar sendo a mais nova.
+        const { count } = await prisma.cardActivity.updateMany({
+            where: { rowId, type: "VALUE", data: { path: ["propertyId"], equals: board.status.id } },
+            data: { createdAt: new Date(`${localDate(-days)}T${hour}:00-03:00`) },
+        });
+        expect(count).toBeGreaterThan(0);
+    };
+    const stale = (days: number, optionId = "doing"): AutomationTrigger => ({ type: "STALE", optionId, days });
+    const none = { cards: 0, notifications: 0, failed: 0 };
+
+    beforeEach(async () => {
+        card = board.rows[0].id;
+        // Cards antigos: sem o histórico de coluna, contariam desde a criação.
+        await prisma.databaseRow.updateMany({ data: { createdAt: new Date(`${localDate(-60)}T12:00:00-03:00`) } });
+        await setValue(card, people.id, [bia.user.id]);
+        await move(card, "doing");
+        await prisma.notification.deleteMany();
+    });
+
+    it("avisa quando completa os dias, uma vez, e conta de novo se o card sair e voltar", async () => {
+        expect((await rule(stale(5), { type: "NOTIFY" })).status).toBe(201);
+        expect(await runStaleAutomations()).toEqual(none);
+        // Ainda faltava um minuto para o dia virar em Brasília (em UTC, já era o dia seguinte).
+        await enteredAgo(card, 4, "00:01");
+        expect(await runStaleAutomations()).toEqual(none);
+        await enteredAgo(card, 5, "23:59");
+        expect(await runStaleAutomations()).toEqual({ cards: 1, notifications: 1, failed: 0 });
+        expect(await prisma.notification.findMany()).toMatchObject([{ userId: bia.user.id, type: "AUTOMATION", data: { event: "está há 5 dias em “Fazendo”" } }]);
+
+        // Já agiu. Editar o card não recomeça a contagem.
+        await setValue(card, checked.id, true);
+        expect(await runStaleAutomations()).toEqual(none);
+
+        await move(card, "todo");
+        await move(card, "doing");
+        expect(await runStaleAutomations()).toEqual(none);
+        await enteredAgo(card, 6);
+        expect((await runStaleAutomations()).notifications).toBe(1);
+    });
+
+    it("card criado na coluna conta desde a criação; na lixeira ou em outra coluna, não conta", async () => {
+        await rule(stale(30, "todo"), { type: "CHECK", propertyId: checked.id, checked: true });
+        const born = board.rows[1].id;
+        await prisma.databaseValue.create({ data: { rowId: born, propertyId: board.status.id, value: "todo" } });
+        await prisma.databaseRow.update({ where: { id: born }, data: { deletedAt: new Date() } });
+        expect(await runStaleAutomations()).toEqual(none);
+        await prisma.databaseRow.update({ where: { id: born }, data: { deletedAt: null } });
+        expect((await runStaleAutomations()).cards).toBe(1);
+        expect([await valueOf(born, checked.id), await valueOf(card, checked.id)]).toEqual([true, null]);
+    });
+
+    it("duas regras com dias diferentes agem cada uma no seu dia; no mesmo dia, as duas agem", async () => {
+        await rule(stale(3), { type: "SET_OPTION", propertyId: board.status.id, optionId: "todo" });
+        await rule(stale(5), { type: "NOTIFY" });
+        await enteredAgo(card, 3);
+        expect(await runStaleAutomations()).toEqual({ cards: 1, notifications: 0, failed: 0 });
+        expect(await valueOf(card, board.status.id)).toBe("todo");
+
+        // A primeira move o card, mas a segunda já esperava por ele no mesmo dia.
+        await move(card, "doing");
+        await enteredAgo(card, 5);
+        expect(await runStaleAutomations()).toEqual({ cards: 1, notifications: 1, failed: 0 });
+        expect(await valueOf(card, board.status.id)).toBe("todo");
+        // Mover pela automação também recomeça a contagem.
+        expect(await runStaleAutomations()).toEqual(none);
+    });
+
+    it("duas rotinas ao mesmo tempo agem uma vez só", async () => {
+        await rule(stale(2), { type: "NOTIFY" });
+        await enteredAgo(card, 2);
+        const runs = await Promise.all([runStaleAutomations(), runStaleAutomations()]);
+        expect(runs.map((r) => r.failed)).toEqual([0, 0]);
+        expect(await prisma.notification.count()).toBe(1);
+    });
+
+    it("não mexe no card que alguém está movendo na hora da rotina", async () => {
+        await rule(stale(2), { type: "CHECK", propertyId: checked.id, checked: true });
+        await enteredAgo(card, 2);
+        let routine: ReturnType<typeof runStaleAutomations> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await tx.databaseValue.update({ where: { rowId_propertyId: { rowId: card, propertyId: board.status.id } }, data: { value: "done" } });
+            // A rotina ainda vê o card em Fazendo, e espera a mudança terminar.
+            routine = runStaleAutomations();
+            await new Promise((r) => setTimeout(r, 300));
+        });
+        expect(await routine).toEqual({ cards: 1, notifications: 0, failed: 0 });
+        expect(await valueOf(card, checked.id)).toBeNull();
+        expect(await prisma.automationRun.count()).toBe(0);
+    });
+
+    it("confere a condição ao completar os dias, e recusa condição na coluna, coluna que não existe e dias inválidos", async () => {
+        const check: AutomationAction = { type: "CHECK", propertyId: checked.id, checked: true };
+        expect((await ruleIf(stale(2), [{ type: "HAS", propertyId: board.status.id, valueId: "doing" }], check)).status).toBe(422);
+        expect((await rule(stale(2, "nada"), check)).status).toBe(422);
+        for (const days of [0, 1.5, 366]) expect((await rule(stale(days), check)).status).toBe(422);
+
+        await ruleIf(stale(2), [{ type: "EMPTY", propertyId: people.id }], check);
+        await enteredAgo(card, 2);
+        expect((await runStaleAutomations()).cards).toBe(1);
+        expect(await valueOf(card, checked.id)).toBeNull();
+    });
+
+    it("roda na rotina diária de avisos e atualiza quem está com o quadro aberto", async () => {
+        vi.stubEnv("CRON_SECRET", "segredo");
+        await rule(stale(1), { type: "CHECK", propertyId: checked.id, checked: true });
+        await enteredAgo(card, 1);
+        const before = (await prisma.database.findUniqueOrThrow({ where: { id: board.db.id } })).version;
+        const res = await cron.GET(new Request("http://localhost/api/cron/avisos", { headers: { authorization: "Bearer segredo" } }));
+        expect((await res.json()).stale).toEqual({ cards: 1, notifications: 0, failed: 0 });
         expect((await prisma.database.findUniqueOrThrow({ where: { id: board.db.id } })).version).toBeGreaterThan(before);
     });
 });

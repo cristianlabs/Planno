@@ -9,6 +9,9 @@ import type { DbProperty, Person } from "@/types/database";
 
 const id = z.string().min(1).max(100);
 
+/** O máximo de dias que uma regra de card parado espera. */
+export const MAX_STALE_DAYS = 365;
+
 export const triggerSchema = z.discriminatedUnion("type", [
     /** O card entrou numa coluna do quadro (uma opção do primeiro campo de seleção), inclusive ao ser criado nela. */
     z.object({ type: z.literal("ENTERED"), optionId: id }),
@@ -17,6 +20,8 @@ export const triggerSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("OVERDUE") }),
     /** O último item que faltava na checklist do card foi marcado, ou excluído. */
     z.object({ type: z.literal("CHECKLIST_DONE") }),
+    /** O card está há `days` dias corridos na mesma coluna do quadro. Conferido na rotina diária, uma vez por estadia nela. */
+    z.object({ type: z.literal("STALE"), optionId: id, days: z.number().int().min(1).max(MAX_STALE_DAYS) }),
 ], { error: "Escolha quando a automação age" });
 
 export const actionSchema = z.discriminatedUnion("type", [
@@ -85,6 +90,12 @@ export const statusProperty = (properties: Property[]) => byOrder(properties).fi
 /** O prazo do card: o primeiro campo de data. */
 export const dueProperty = (properties: Property[]) => byOrder(properties).find((p) => p.type === "DATE");
 
+/** O gatilho já diz a coluna em que o card está? */
+export const hasColumn = (trigger: AutomationTrigger) => trigger.type === "ENTERED" || trigger.type === "STALE";
+
+/** "1 dia", "5 dias". */
+export const daysText = (days: number) => `${days} ${days === 1 ? "dia" : "dias"}`;
+
 const q = (text: string) => `“${text}”`;
 
 /** Em que tipos de campo cada ação funciona. */
@@ -135,7 +146,8 @@ function conditionProblem(condition: AutomationCondition, trigger: AutomationTri
     const property = properties.find((p) => p.id === condition.propertyId);
     if (!property) return "O campo da condição não existe mais.";
     if (!CONDITION_TYPES[condition.type].includes(property.type)) return `O campo ${q(property.name)} mudou de tipo.`;
-    if (trigger.type === "ENTERED" && property.id === statusProperty(properties)?.id) return "A regra já espera o card entrar numa coluna. Escolha outro campo na condição.";
+    if (hasColumn(trigger) && property.id === statusProperty(properties)?.id)
+        return `A regra já espera o card ${trigger.type === "ENTERED" ? "entrar" : "ficar parado"} numa coluna. Escolha outro campo na condição.`;
     if ((condition.type === "HAS" || condition.type === "LACKS") && !choicesOf(property, people).some((c) => c.id === condition.valueId))
         return property.type === "PERSON" ? "A pessoa da condição não está mais no workspace." : "A opção da condição não existe mais.";
     return null;
@@ -194,7 +206,7 @@ function conflict(actions: AutomationAction[], properties: Property[]): string |
 
 /** O que está errado na regra para este quadro, ou null se ela pode agir. Com qualquer problema, nenhuma das ações age. */
 export function automationProblem({ trigger, conditions, actions }: AutomationRule, properties: Property[], people: Pick<Person, "id">[]): string | null {
-    if (trigger.type === "ENTERED") {
+    if (trigger.type === "ENTERED" || trigger.type === "STALE") {
         const status = statusProperty(properties);
         if (!status) return "O quadro não tem colunas (um campo de seleção).";
         if (!status.config?.options?.some((o) => o.id === trigger.optionId)) return "A coluna da regra não existe mais.";
@@ -217,9 +229,10 @@ export function automationProblem({ trigger, conditions, actions }: AutomationRu
 /** "Quando um card entrar em “Feito”". */
 export function triggerText(trigger: AutomationTrigger, properties: Property[]) {
     switch (trigger.type) {
-        case "ENTERED": {
+        case "ENTERED":
+        case "STALE": {
             const option = statusProperty(properties)?.config?.options?.find((o) => o.id === trigger.optionId);
-            return `Quando um card entrar em ${q(option?.name ?? "coluna removida")}`;
+            return `Quando um card ${trigger.type === "ENTERED" ? "entrar" : `ficar ${daysText(trigger.days)}`} em ${q(option?.name ?? "coluna removida")}`;
         }
         case "CREATED":
             return "Quando um card for criado";

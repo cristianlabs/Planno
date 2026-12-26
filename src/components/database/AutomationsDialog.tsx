@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, X, Zap } from "lucide-react";
 import {
-    ACTION_TYPES, automationProblem, automationText, CONDITION_TYPES, MAX_ACTIONS, MAX_AUTOMATIONS, MAX_CONDITIONS, statusProperty,
+    ACTION_TYPES, automationProblem, automationText, CONDITION_TYPES, hasColumn, MAX_ACTIONS, MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STALE_DAYS,
+    statusProperty,
     type Automation, type AutomationAction, type AutomationCondition, type AutomationRule, type AutomationTrigger,
 } from "@/lib/automations";
 import { isDoneColumn } from "@/lib/cards";
@@ -36,7 +37,7 @@ interface ActionDraft {
     valueId: string;
 }
 
-const INITIAL_DRAFTS: ActionDraft[] = [{ key: 0, kind: "SET_TODAY", fieldId: "", valueId: "" }];
+const FIRST_DRAFT: ActionDraft = { key: 0, kind: "NOTIFY", fieldId: "", valueId: "" };
 
 /** As condições como a pessoa escolhe, na ordem do menu. */
 type TestKind = "HAS" | "LACKS" | "FILLED" | "EMPTY" | "CHECKED_ON" | "CHECKED_OFF";
@@ -87,7 +88,14 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
     const columns = status?.config?.options ?? [];
     const [triggerType, setTriggerType] = useState<AutomationTrigger["type"]>(status ? "ENTERED" : "CREATED");
     const [triggerOption, setTriggerOption] = useState(columns.at(-1)?.id ?? "");
-    const [drafts, setDrafts] = useState(INITIAL_DRAFTS);
+    // Card parado interessa antes de concluir: a sugestão é a última coluna que não é de concluídos.
+    const [staleOption, setStaleOption] = useState((columns.findLast((o) => !isDoneColumn(o)) ?? columns[0])?.id ?? "");
+    const [staleDays, setStaleDays] = useState("5");
+    // Sem campo de data no quadro, a primeira ação não pode ser preencher uma.
+    const [initialDrafts] = useState<ActionDraft[]>(() => [properties.some((p) => p.type === "DATE") ? { ...FIRST_DRAFT, kind: "SET_TODAY" } : FIRST_DRAFT]);
+    const [drafts, setDrafts] = useState(initialDrafts);
+    /** As ações que a tela sugeriu. Enquanto forem as do formulário, a pessoa ainda não mexeu nelas. */
+    const [suggested, setSuggested] = useState(initialDrafts);
     const [tests, setTests] = useState<ConditionDraft[]>([]);
     const nextKey = useRef(1);
 
@@ -129,10 +137,14 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
         return { draft, fields, field, values, value, action };
     });
 
-    const trigger: AutomationTrigger = triggerType === "ENTERED" ? { type: "ENTERED", optionId: triggerOption || (columns[0]?.id ?? "") } : { type: triggerType };
+    const trigger: AutomationTrigger =
+        triggerType === "ENTERED" ? { type: "ENTERED", optionId: triggerOption || (columns[0]?.id ?? "") }
+        : triggerType === "STALE" ? { type: "STALE", optionId: staleOption, days: Number(staleDays) }
+        : { type: triggerType };
+    const badDays = trigger.type === "STALE" && !(Number.isInteger(trigger.days) && trigger.days >= 1 && trigger.days <= MAX_STALE_DAYS);
 
-    // A coluna fica de fora quando a regra já espera o card entrar numa.
-    const testable = properties.filter((p) => testsFor(p).length > 0 && !(triggerType === "ENTERED" && p.id === status?.id));
+    // A coluna fica de fora quando o gatilho já diz qual é.
+    const testable = properties.filter((p) => testsFor(p).length > 0 && !(hasColumn(trigger) && p.id === status?.id));
     const conditionForms = tests.map((draft) => {
         const field = testable.find((p) => p.id === draft.fieldId) ?? testable[0];
         const options = field ? testsFor(field) : [];
@@ -154,6 +166,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
         actions: forms.flatMap((f) => (f.action ? [f.action] : [])),
     };
     const problem =
+        badDays ? `Escolha de 1 a ${MAX_STALE_DAYS} dias.` :
         rule.conditions.length < conditionForms.length ? "Escolha o campo e o valor de cada condição."
         : rule.actions.length < forms.length ? "Escolha o campo e o valor de cada ação."
         : automationProblem(rule, properties, people);
@@ -167,12 +180,20 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
         ? columns.find((o) => o.id === target.optionId)
         : undefined;
 
-    /** Com a checklist pronta, o mais comum é concluir o card: é a sugestão, se a pessoa ainda não mexeu nas ações. */
+    /**
+     * Sugere a ação mais comum do gatilho, se a pessoa ainda não mexeu nas ações: com a checklist
+     * pronta, concluir o card; com o card parado, avisar os responsáveis.
+     */
     function chooseTrigger(type: AutomationTrigger["type"]) {
         setTriggerType(type);
+        if (drafts !== suggested) return;
         const done = columns.find(isDoneColumn);
-        if (type !== "CHECKLIST_DONE" || !status || !done) return;
-        setDrafts((prev) => (prev === INITIAL_DRAFTS ? [{ key: 0, kind: "SET_OPTION", fieldId: status.id, valueId: done.id }] : prev));
+        const next: ActionDraft[] =
+            type === "CHECKLIST_DONE" && status && done ? [{ ...FIRST_DRAFT, kind: "SET_OPTION", fieldId: status.id, valueId: done.id }]
+            : type === "STALE" ? [FIRST_DRAFT]
+            : initialDrafts;
+        setDrafts(next);
+        setSuggested(next);
     }
 
     const changeTest = (key: number, patch: Partial<ConditionDraft>) =>
@@ -252,7 +273,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                 </div>
                 <p className="mb-4 text-xs text-neutral-500">
                     O quadro faz mudanças sozinho quando algo acontece com um card, para todos do workspace. As automações agem na ordem
-                    da lista, e o que uma delas muda não dispara outras. O prazo vencido é conferido todo dia às 8h.
+                    da lista, e o que uma delas muda não dispara outras. O prazo vencido e os cards parados são conferidos todo dia às 8h.
                 </p>
 
                 {list === null && !error && <p className="text-sm text-neutral-400">Carregando…</p>}
@@ -294,7 +315,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
 
                 <fieldset disabled={busy || full || list === null} className="mt-5 rounded-xl border border-neutral-200 p-3 dark:border-neutral-700">
                     <legend className="px-1 text-sm font-medium">Nova automação</legend>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className={triggerType === "STALE" ? "grid gap-3 sm:grid-cols-[1.5fr_1fr_6rem]" : "grid gap-3 sm:grid-cols-2"}>
                         <label className="flex flex-col gap-1 text-xs text-neutral-500">
                             Quando
                             <select value={triggerType} onChange={(e) => chooseTrigger(e.target.value as AutomationTrigger["type"])} className={selectClass}>
@@ -302,17 +323,42 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                                 <option value="CREATED">Um card for criado</option>
                                 <option value="CHECKLIST_DONE">A checklist ficar toda marcada</option>
                                 <option value="OVERDUE">O prazo de um card vencer</option>
+                                {status && <option value="STALE">Um card ficar parado numa coluna</option>}
                             </select>
                         </label>
-                        {triggerType === "ENTERED" && (
+                        {"optionId" in trigger && (
                             <label className="flex flex-col gap-1 text-xs text-neutral-500">
                                 Coluna
-                                <select value={trigger.type === "ENTERED" ? trigger.optionId : ""} onChange={(e) => setTriggerOption(e.target.value)} className={selectClass}>
+                                <select
+                                    value={trigger.optionId}
+                                    onChange={(e) => (trigger.type === "STALE" ? setStaleOption : setTriggerOption)(e.target.value)}
+                                    className={selectClass}
+                                >
                                     {columns.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                                 </select>
                             </label>
                         )}
+                        {triggerType === "STALE" && (
+                            <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                Dias
+                                <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={1}
+                                    max={MAX_STALE_DAYS}
+                                    value={staleDays}
+                                    onChange={(e) => setStaleDays(e.target.value)}
+                                    className={selectClass}
+                                />
+                            </label>
+                        )}
                     </div>
+                    {triggerType === "STALE" && (
+                        <p className="mt-1 px-1 text-xs text-neutral-500">
+                            Conta os dias corridos desde que o card entrou na coluna, mesmo que tenha sido editado. Age uma vez; se o card sair e voltar,
+                            conta de novo. Quem já está lá há mais tempo entra na próxima conferência.
+                        </p>
+                    )}
 
                     {conditionForms.length > 0 && (
                         <ul className="mt-3 space-y-2">
@@ -352,11 +398,13 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                             <Plus className="h-3.5 w-3.5" />{conditionForms.length === 0 ? "Só se… (condição)" : "Adicionar outra condição"}
                         </button>
                     )}
-                    {conditionForms.length > 0 && (triggerType === "CREATED" || triggerType === "OVERDUE") && (
+                    {conditionForms.length > 0 && (triggerType === "CREATED" || triggerType === "OVERDUE" || triggerType === "STALE") && (
                         <p className="mt-1 px-1 text-xs text-neutral-500">
                             {triggerType === "CREATED"
                                 ? "Vale o que o card já tem ao ser criado, e não o que for preenchido depois."
-                                : "É conferida uma vez, na manhã seguinte ao prazo. Se não valer ali, a regra não age nesse prazo."}
+                                : triggerType === "OVERDUE"
+                                    ? "É conferida uma vez, na manhã seguinte ao prazo. Se não valer ali, a regra não age nesse prazo."
+                                    : "É conferida uma vez, quando o card completa os dias. Se não valer ali, a regra só confere de novo se ele sair e voltar."}
                         </p>
                     )}
 

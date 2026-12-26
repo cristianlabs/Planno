@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import {
-    automationProblem, automationSchema, automationText, conditionMet, dueProperty, OVERDUE_DAYS, statusProperty,
+    automationProblem, automationSchema, automationText, conditionMet, daysText, dueProperty, OVERDUE_DAYS, statusProperty, triggerSchema,
     type AutomationAction, type AutomationTrigger,
 } from "@/lib/automations";
 import { boardChanged } from "@/lib/board";
@@ -18,7 +18,8 @@ export type AutomationEvent =
     | { type: "CREATED" }
     | { type: "ENTERED"; optionId: string }
     | { type: "OVERDUE"; due: string }
-    | { type: "CHECKLIST_DONE" };
+    | { type: "CHECKLIST_DONE" }
+    | { type: "STALE"; optionId: string; days: number };
 
 export interface AutomationResult {
     /** Alguma regra mudou o card: a tela de quem fez a mudança busca de novo. */
@@ -30,7 +31,7 @@ export interface AutomationResult {
 const NONE: AutomationResult = { changed: false, notifications: [] };
 
 const matches = (trigger: AutomationTrigger, event: AutomationEvent) =>
-    trigger.type === event.type && (trigger.type !== "ENTERED" || (event.type === "ENTERED" && event.optionId === trigger.optionId));
+    trigger.type === event.type && (!("optionId" in trigger) || ("optionId" in event && event.optionId === trigger.optionId));
 
 const ids = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 
@@ -50,15 +51,18 @@ const same = (a: unknown, b: unknown) => (empty(a) && empty(b)) || JSON.stringif
 
 /** "entrou em “Feito”", "foi criado", "venceu em 03/12": o que disparou o aviso. */
 function eventText(event: AutomationEvent, properties: DbProperty[]) {
+    const column = "optionId" in event && statusProperty(properties)?.config?.options?.find((o) => o.id === event.optionId)?.name;
     switch (event.type) {
         case "CREATED":
             return "foi criado";
         case "ENTERED":
-            return `entrou em “${statusProperty(properties)?.config?.options?.find((o) => o.id === event.optionId)?.name ?? "outra coluna"}”`;
+            return `entrou em “${column || "outra coluna"}”`;
         case "OVERDUE":
             return `venceu em ${event.due.split("-").reverse().slice(0, 2).join("/")}`;
         case "CHECKLIST_DONE":
             return "teve a checklist toda marcada";
+        case "STALE":
+            return `está há ${daysText(event.days)} em “${column || "uma coluna"}”`;
     }
 }
 
@@ -68,7 +72,7 @@ interface RunOptions {
     /** Quem fez a mudança que disparou as regras. Não recebe aviso do que ele mesmo fez. Vazio na rotina diária. */
     actorId: string | null;
     events: AutomationEvent[];
-    /** Só estas regras (a rotina de prazo já marcou quais ainda não agiram). */
+    /** Só estas regras (a rotina diária já marcou quais ainda não agiram). */
     only?: string[];
 }
 
@@ -181,8 +185,8 @@ export async function runChecklistAutomations(tx: Tx, databaseId: string, rowId:
     return runAutomations(tx, { databaseId, rowId, actorId, events: [{ type: "CHECKLIST_DONE" }] });
 }
 
-/** Cards vistos por chamada da rotina diária. O que sobrar fica para a próxima. */
-const OVERDUE_BATCH = 300;
+/** Cards vistos por chamada da rotina diária, em cada tipo de regra. O que sobrar fica para a próxima. */
+const DAILY_BATCH = 300;
 
 /**
  * Roda as regras de prazo vencido: cards com prazo antes de hoje (há até OVERDUE_DAYS dias) que não
@@ -204,7 +208,7 @@ export async function runOverdueAutomations() {
     const result = { cards: 0, notifications: 0, failed: 0 };
 
     for (const [databaseId, boardRules] of boards) {
-        if (result.cards >= OVERDUE_BATCH) break;
+        if (result.cards >= DAILY_BATCH) break;
         const properties = (await prisma.databaseProperty.findMany({ where: { databaseId } })) as DbProperty[];
         const due = dueProperty(properties);
         if (!due) continue;
@@ -223,7 +227,7 @@ export async function runOverdueAutomations() {
                 AND (SELECT count(*) FROM automation_runs ar
                      WHERE ar.row_id = r.id AND ar.due = dv.value #>> '{}' AND ar.automation_id = ANY(${ruleIds}::text[])) < ${ruleIds.length}
             ORDER BY r.id
-            LIMIT ${OVERDUE_BATCH - result.cards}`;
+            LIMIT ${DAILY_BATCH - result.cards}`;
 
         for (const card of cards) {
             result.cards++;
@@ -246,6 +250,105 @@ export async function runOverdueAutomations() {
                 result.notifications += created.length;
             } catch (e) {
                 console.error(`Falha nas automações de prazo do card ${card.id}:`, e);
+                result.failed++;
+            }
+        }
+    }
+    return result;
+}
+
+interface StaleRule {
+    id: string;
+    optionId: string;
+    days: number;
+}
+
+interface StaleCard {
+    id: string;
+    optionId: string;
+    /** Quando o card entrou na coluna: identifica a estadia em automation_runs. */
+    since: string;
+    days: number;
+    ruleIds: string[];
+}
+
+/**
+ * Cards que completaram os dias de alguma das regras na coluna dela, e em que ela ainda não agiu
+ * nesta estadia. O card está na coluna desde a última mudança de coluna no histórico ou, sem nenhuma,
+ * desde que foi criado. Os dias são corridos e contados em Brasília: quem entrou na segunda completa 2 na quarta.
+ */
+function staleCards(db: Tx, databaseId: string, statusId: string, rules: StaleRule[], limit: number, rowId: string | null = null) {
+    return db.$queryRaw<StaleCard[]>`
+        SELECT s.id, s.option_id AS "optionId", s.since, s.days, array_agg(rule.id) AS "ruleIds"
+        FROM (
+            SELECT r.id, sv.value #>> '{}' AS option_id,
+                to_char(t.since, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS since,
+                ${localDate()}::date - (t.since AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')::date AS days
+            FROM database_rows r
+            JOIN database_values sv ON sv.row_id = r.id AND sv.property_id = ${statusId}
+            CROSS JOIN LATERAL (
+                SELECT COALESCE(max(a.created_at), r.created_at) AS since
+                FROM card_activities a
+                WHERE a.row_id = r.id AND a.type = 'VALUE' AND a.data ->> 'propertyId' = ${statusId}
+            ) t
+            WHERE r.database_id = ${databaseId} AND r.deleted_at IS NULL
+                AND (${rowId}::text IS NULL OR r.id = ${rowId})
+                AND sv.value #>> '{}' = ANY(${rules.map((r) => r.optionId)}::text[])
+        ) s
+        JOIN unnest(${rules.map((r) => r.id)}::text[], ${rules.map((r) => r.optionId)}::text[], ${rules.map((r) => r.days)}::int[])
+            AS rule(id, option_id, days) ON rule.option_id = s.option_id AND rule.days <= s.days
+        WHERE NOT EXISTS (SELECT 1 FROM automation_runs ar WHERE ar.automation_id = rule.id AND ar.row_id = s.id AND ar.due = s.since)
+        GROUP BY s.id, s.option_id, s.since, s.days
+        ORDER BY s.since, s.id
+        LIMIT ${limit}`;
+}
+
+/**
+ * Roda as regras de card parado numa coluna. Cada regra age uma vez por estadia do card na coluna:
+ * se ele sair e voltar, a contagem recomeça. Ao contrário do prazo vencido, vale também para quem já
+ * estava parado há muito tempo quando a regra foi criada, que é o card que mais precisa dela.
+ */
+export async function runStaleAutomations() {
+    const stored = await prisma.boardAutomation.findMany({
+        where: {
+            enabled: true,
+            trigger: { path: ["type"], equals: "STALE" },
+            database: { page: { deleted: false, archived: false } },
+        },
+        select: { id: true, databaseId: true, trigger: true },
+    });
+    const rules = stored.flatMap(({ id, databaseId, trigger }) => {
+        const parsed = triggerSchema.safeParse(trigger);
+        return parsed.success && parsed.data.type === "STALE" ? [{ id, databaseId, optionId: parsed.data.optionId, days: parsed.data.days }] : [];
+    });
+    const result = { cards: 0, notifications: 0, failed: 0 };
+
+    for (const [databaseId, boardRules] of Map.groupBy(rules, (r) => r.databaseId)) {
+        if (result.cards >= DAILY_BATCH) break;
+        const status = statusProperty((await prisma.databaseProperty.findMany({ where: { databaseId } })) as DbProperty[]);
+        if (!status) continue;
+
+        for (const { id: rowId } of await staleCards(prisma, databaseId, status.id, boardRules, DAILY_BATCH - result.cards)) {
+            result.cards++;
+            try {
+                const created = await prisma.$transaction(async (tx) => {
+                    // Confere de novo com o card travado: alguém pode tê-lo movido, ou outra rotina ter agido, desde a busca.
+                    await tx.$queryRaw`SELECT id FROM database_rows WHERE id = ${rowId} FOR NO KEY UPDATE`;
+                    const [card] = await staleCards(tx, databaseId, status.id, boardRules, 1, rowId);
+                    if (!card) return [];
+                    await tx.automationRun.createMany({ data: card.ruleIds.map((automationId) => ({ automationId, rowId, due: card.since })) });
+                    const run = await runAutomations(tx, {
+                        databaseId, rowId, actorId: null,
+                        events: [{ type: "STALE", optionId: card.optionId, days: card.days }],
+                        only: card.ruleIds,
+                    });
+                    if (run.changed) await boardChanged(tx, databaseId);
+                    return run.notifications;
+                });
+                await sendPush(created);
+                result.notifications += created.length;
+            } catch (e) {
+                console.error(`Falha nas automações de card parado do card ${rowId}:`, e);
                 result.failed++;
             }
         }
