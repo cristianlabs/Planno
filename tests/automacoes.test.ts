@@ -287,6 +287,119 @@ describe("automações do quadro", () => {
     });
 });
 
+describe("automações de responsável e de caixa", () => {
+    let card: string;
+    const statusOf = () => valueOf(card, board.status.id);
+    const assign = (...userIds: string[]) => setValue(card, people.id, userIds);
+    const toDoing: AutomationAction = { type: "SET_OPTION", propertyId: "", optionId: "doing" };
+    const toDone: AutomationAction = { type: "SET_OPTION", propertyId: "", optionId: "done" };
+
+    beforeEach(() => {
+        card = board.rows[0].id;
+        toDoing.propertyId = toDone.propertyId = board.status.id;
+    });
+
+    it("responsável definido move o card; trocar, acrescentar ou tirar pessoas, não", async () => {
+        expect((await rule({ type: "ASSIGNED", propertyId: people.id }, toDoing)).status).toBe(201);
+        // Quem não é do workspace não conta: o campo continua vazio.
+        expect((await assign("ninguem")).json.automated).toBe(false);
+        expect((await assign(bia.user.id)).json).toMatchObject({ value: [bia.user.id], automated: true });
+        expect(await statusOf()).toBe("doing");
+        const auto = await prisma.cardActivity.findFirstOrThrow({ where: { rowId: card, actorId: null } });
+        expect((auto.data as { automation: string }).automation).toBe("Quando “Responsável” for preenchido, mover para “Fazendo”");
+
+        await move(card, "todo");
+        for (const list of [[bia.user.id, ana.user.id], [ana.user.id], []]) expect((await assign(...list)).json.automated).toBe(false);
+        expect(await statusOf()).toBe("todo");
+        // Vazio de novo, e com alguém outra vez.
+        expect((await assign(ana.user.id)).json.automated).toBe(true);
+        await flushAfter();
+    });
+
+    it("só o campo da regra conta, e a condição pode olhar quem entrou", async () => {
+        const reviewer = await prisma.databaseProperty.create({ data: { databaseId: board.db.id, name: "Revisor", type: "PERSON", order: 6 } });
+        await ruleIf({ type: "ASSIGNED", propertyId: people.id }, [{ type: "HAS", propertyId: people.id, valueId: bia.user.id }], toDoing);
+        expect((await setValue(card, reviewer.id, [bia.user.id])).json.automated).toBe(false);
+        expect((await assign(ana.user.id)).json.automated).toBe(false);
+        await assign();
+        expect((await assign(bia.user.id)).json.automated).toBe(true);
+        await flushAfter();
+    });
+
+    it("quem entrou no campo recebe só o aviso de atribuição; os outros do card, o da regra", async () => {
+        const reviewer = await prisma.databaseProperty.create({ data: { databaseId: board.db.id, name: "Revisor", type: "PERSON", order: 6 } });
+        const caio = await makeUser("Caio");
+        await addMember(ana.workspace.id, caio.user);
+        await setValue(card, reviewer.id, [caio.user.id]);
+        await prisma.notification.deleteMany();
+        await rule({ type: "ASSIGNED", propertyId: people.id }, { type: "NOTIFY" });
+        await assign(bia.user.id);
+        const notes = await prisma.notification.findMany({ orderBy: { type: "asc" } });
+        expect(notes.map((n) => [n.userId, n.type])).toEqual([[bia.user.id, "ASSIGNED"], [caio.user.id, "AUTOMATION"]]);
+        expect(notes[1].data).toMatchObject({ event: "teve “Responsável” preenchido" });
+        await flushAfter();
+    });
+
+    it("caixa marcada move o card; a regra de desmarcar é outra, e repetir o mesmo valor não conta", async () => {
+        await rule({ type: "CHECKED", propertyId: checked.id, checked: true }, toDone);
+        await rule({ type: "CHECKED", propertyId: checked.id, checked: false }, toDoing);
+        // Nunca marcada e gravada como desmarcada: não mudou.
+        expect((await setValue(card, checked.id, false)).json.automated).toBe(false);
+        expect((await setValue(card, checked.id, true)).json.automated).toBe(true);
+        expect(await statusOf()).toBe("done");
+        await move(card, "todo");
+        expect((await setValue(card, checked.id, true)).json.automated).toBe(false);
+        expect((await setValue(card, checked.id, false)).json.automated).toBe(true);
+        expect(await statusOf()).toBe("doing");
+        await flushAfter();
+    });
+
+    it("duas pessoas preenchendo ou marcando ao mesmo tempo: a regra age uma vez", async () => {
+        const caio = await makeUser("Caio");
+        await addMember(ana.workspace.id, caio.user);
+        const reviewer = await prisma.databaseProperty.create({ data: { databaseId: board.db.id, name: "Revisor", type: "PERSON", order: 6 } });
+        await setValue(card, reviewer.id, [caio.user.id]);
+        await prisma.notification.deleteMany();
+        await rule({ type: "ASSIGNED", propertyId: people.id }, { type: "NOTIFY" });
+        await rule({ type: "CHECKED", propertyId: checked.id, checked: true }, { type: "NOTIFY" });
+        const both = async (save: () => Promise<unknown>) => {
+            // O card fica travado até as duas chegarem: as duas leram o valor de antes.
+            let saves: Promise<unknown>[] = [];
+            await prisma.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT id FROM database_rows WHERE id = ${card} FOR UPDATE`;
+                saves = [save(), save()];
+                await new Promise((r) => setTimeout(r, 300));
+            });
+            await Promise.all(saves);
+        };
+        await both(() => assign(bia.user.id));
+        expect(await prisma.notification.count({ where: { userId: caio.user.id } })).toBe(1);
+        expect(await prisma.notification.count({ where: { userId: bia.user.id, type: "ASSIGNED" } })).toBe(1);
+        await prisma.notification.deleteMany();
+        await both(() => setValue(card, checked.id, true));
+        expect(await prisma.notification.count({ where: { userId: caio.user.id } })).toBe(1);
+        await flushAfter();
+    });
+
+    it("a mudança feita por uma automação não dispara estas regras", async () => {
+        await rule({ type: "ENTERED", optionId: "doing" }, { type: "ASSIGN", propertyId: people.id, userId: bia.user.id }, { type: "CHECK", propertyId: checked.id, checked: true });
+        await rule({ type: "ASSIGNED", propertyId: people.id }, toDone);
+        await rule({ type: "CHECKED", propertyId: checked.id, checked: true }, toDone);
+        await move(card, "doing");
+        expect(await valueOf(card, checked.id)).toBe(true);
+        expect(await statusOf()).toBe("doing");
+        await flushAfter();
+    });
+
+    it("recusa campo de outro tipo e condição que o gatilho já diz; sem o campo, não age", async () => {
+        expect((await rule({ type: "ASSIGNED", propertyId: checked.id }, toDoing)).status).toBe(422);
+        expect((await rule({ type: "CHECKED", propertyId: "nada", checked: true }, toDone)).status).toBe(422);
+        const assigned: AutomationTrigger = { type: "ASSIGNED", propertyId: people.id };
+        expect((await ruleIf(assigned, [{ type: "EMPTY", propertyId: people.id }], toDoing)).json.error).toBe("A regra já espera “Responsável” ser preenchido. Escolha outra condição.");
+        expect((await ruleIf({ type: "CHECKED", propertyId: checked.id, checked: true }, [{ type: "CHECKED", propertyId: checked.id, checked: false }], toDone)).status).toBe(422);
+    });
+});
+
 describe("automações de checklist toda marcada", () => {
     let card: string;
     let items: string[];

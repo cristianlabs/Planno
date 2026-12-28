@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Plus, Trash2, X, Zap } from "lucide-react";
 import {
     ACTION_TYPES, automationProblem, automationText, CONDITION_TYPES, hasColumn, MAX_ACTIONS, MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STALE_DAYS,
-    statusProperty,
+    statusProperty, TRIGGER_FIELD,
     type Automation, type AutomationAction, type AutomationCondition, type AutomationRule, type AutomationTrigger,
 } from "@/lib/automations";
 import { isDoneColumn } from "@/lib/cards";
@@ -75,6 +75,8 @@ interface AutomationsDialogProps {
     onClose: () => void;
 }
 
+const NO_TESTS: ConditionDraft[] = [];
+
 /** Lista as automações do quadro, liga, desliga e exclui, e cria novas. */
 export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
     const { properties, people } = db;
@@ -94,9 +96,11 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
     // Sem campo de data no quadro, a primeira ação não pode ser preencher uma.
     const [initialDrafts] = useState<ActionDraft[]>(() => [properties.some((p) => p.type === "DATE") ? { ...FIRST_DRAFT, kind: "SET_TODAY" } : FIRST_DRAFT]);
     const [drafts, setDrafts] = useState(initialDrafts);
-    /** As ações que a tela sugeriu. Enquanto forem as do formulário, a pessoa ainda não mexeu nelas. */
-    const [suggested, setSuggested] = useState(initialDrafts);
-    const [tests, setTests] = useState<ConditionDraft[]>([]);
+    const [tests, setTests] = useState(NO_TESTS);
+    /** As ações e condições que a tela sugeriu. Enquanto forem as do formulário, a pessoa ainda não mexeu nelas. */
+    const [suggested, setSuggested] = useState({ drafts: initialDrafts, tests: NO_TESTS });
+    const [triggerField, setTriggerField] = useState("");
+    const [triggerChecked, setTriggerChecked] = useState(true);
     const nextKey = useRef(1);
 
     useEffect(() => { dialogRef.current?.focus(); }, []);
@@ -137,14 +141,21 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
         return { draft, fields, field, values, value, action };
     });
 
+    // Como nas ações: se o campo escolhido não serve para o gatilho, vale o primeiro que serve.
+    const triggerFields = (type: AutomationTrigger["type"]) =>
+        type === "ASSIGNED" || type === "CHECKED" ? properties.filter((p) => p.type === TRIGGER_FIELD[type]) : [];
+    const triggerFieldId = (triggerFields(triggerType).find((p) => p.id === triggerField) ?? triggerFields(triggerType)[0])?.id ?? "";
     const trigger: AutomationTrigger =
         triggerType === "ENTERED" ? { type: "ENTERED", optionId: triggerOption || (columns[0]?.id ?? "") }
         : triggerType === "STALE" ? { type: "STALE", optionId: staleOption, days: Number(staleDays) }
+        : triggerType === "ASSIGNED" ? { type: "ASSIGNED", propertyId: triggerFieldId }
+        : triggerType === "CHECKED" ? { type: "CHECKED", propertyId: triggerFieldId, checked: triggerChecked }
         : { type: triggerType };
     const badDays = trigger.type === "STALE" && !(Number.isInteger(trigger.days) && trigger.days >= 1 && trigger.days <= MAX_STALE_DAYS);
 
-    // A coluna fica de fora quando o gatilho já diz qual é.
-    const testable = properties.filter((p) => testsFor(p).length > 0 && !(hasColumn(trigger) && p.id === status?.id));
+    // A coluna, ou a caixa, fica de fora quando o gatilho já diz como ela está.
+    const testable = properties.filter((p) =>
+        testsFor(p).length > 0 && !(hasColumn(trigger) && p.id === status?.id) && !(trigger.type === "CHECKED" && p.id === trigger.propertyId));
     const conditionForms = tests.map((draft) => {
         const field = testable.find((p) => p.id === draft.fieldId) ?? testable[0];
         const options = field ? testsFor(field) : [];
@@ -182,17 +193,25 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
 
     /**
      * Sugere a ação mais comum do gatilho, se a pessoa ainda não mexeu nas ações: com a checklist
-     * pronta, concluir o card; com o card parado, avisar os responsáveis.
+     * pronta ou a caixa marcada, concluir o card; com o card parado, avisar os responsáveis; com um
+     * responsável, começar o card, mas só se ele está na primeira coluna: sem isso, pôr alguém num
+     * card já concluído o traria de volta.
      */
     function chooseTrigger(type: AutomationTrigger["type"]) {
         setTriggerType(type);
-        if (drafts !== suggested) return;
-        const done = columns.find(isDoneColumn);
-        const next: ActionDraft[] =
-            type === "CHECKLIST_DONE" && status && done ? [{ ...FIRST_DRAFT, kind: "SET_OPTION", fieldId: status.id, valueId: done.id }]
-            : type === "STALE" ? [FIRST_DRAFT]
-            : initialDrafts;
-        setDrafts(next);
+        if (drafts !== suggested.drafts || tests !== suggested.tests) return;
+        const moveTo = (option?: { id: string }): ActionDraft[] | null =>
+            status && option ? [{ ...FIRST_DRAFT, kind: "SET_OPTION", fieldId: status.id, valueId: option.id }] : null;
+        const [first, second] = columns.filter((o) => !isDoneColumn(o));
+        const start = type === "ASSIGNED" ? moveTo(second) : null;
+        const next = {
+            drafts: start
+                ?? (type === "CHECKLIST_DONE" || type === "CHECKED" ? moveTo(columns.find(isDoneColumn)) : type === "STALE" ? [FIRST_DRAFT] : null)
+                ?? initialDrafts,
+            tests: start && status ? [{ key: nextKey.current++, fieldId: status.id, test: "HAS" as const, valueId: first.id }] : NO_TESTS,
+        };
+        setDrafts(next.drafts);
+        setTests(next.tests);
         setSuggested(next);
     }
 
@@ -315,12 +334,14 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
 
                 <fieldset disabled={busy || full || list === null} className="mt-5 rounded-xl border border-neutral-200 p-3 dark:border-neutral-700">
                     <legend className="px-1 text-sm font-medium">Nova automação</legend>
-                    <div className={triggerType === "STALE" ? "grid gap-3 sm:grid-cols-[1.5fr_1fr_6rem]" : "grid gap-3 sm:grid-cols-2"}>
+                    <div className={triggerType === "STALE" || triggerType === "CHECKED" ? "grid gap-3 sm:grid-cols-[1.5fr_1fr_7.5rem]" : "grid gap-3 sm:grid-cols-2"}>
                         <label className="flex flex-col gap-1 text-xs text-neutral-500">
                             Quando
                             <select value={triggerType} onChange={(e) => chooseTrigger(e.target.value as AutomationTrigger["type"])} className={selectClass}>
                                 {status && <option value="ENTERED">Um card entrar numa coluna</option>}
                                 <option value="CREATED">Um card for criado</option>
+                                {triggerFields("ASSIGNED").length > 0 && <option value="ASSIGNED">Um campo de pessoa ser preenchido</option>}
+                                {triggerFields("CHECKED").length > 0 && <option value="CHECKED">Uma caixa ser marcada</option>}
                                 <option value="CHECKLIST_DONE">A checklist ficar toda marcada</option>
                                 <option value="OVERDUE">O prazo de um card vencer</option>
                                 {status && <option value="STALE">Um card ficar parado numa coluna</option>}
@@ -335,6 +356,23 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                                     className={selectClass}
                                 >
                                     {columns.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                                </select>
+                            </label>
+                        )}
+                        {"propertyId" in trigger && (
+                            <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                Campo
+                                <select value={trigger.propertyId} onChange={(e) => setTriggerField(e.target.value)} className={selectClass}>
+                                    {triggerFields(triggerType).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                                </select>
+                            </label>
+                        )}
+                        {triggerType === "CHECKED" && (
+                            <label className="flex flex-col gap-1 text-xs text-neutral-500">
+                                Quando for
+                                <select value={triggerChecked ? "on" : "off"} onChange={(e) => setTriggerChecked(e.target.value === "on")} className={selectClass}>
+                                    <option value="on">Marcada</option>
+                                    <option value="off">Desmarcada</option>
                                 </select>
                             </label>
                         )}
@@ -353,6 +391,11 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                             </label>
                         )}
                     </div>
+                    {triggerType === "ASSIGNED" && (
+                        <p className="mt-1 px-1 text-xs text-neutral-500">
+                            Age quando o campo estava vazio e ganha alguém. Trocar ou acrescentar pessoas não conta.
+                        </p>
+                    )}
                     {triggerType === "STALE" && (
                         <p className="mt-1 px-1 text-xs text-neutral-500">
                             Conta os dias corridos desde que o card entrou na coluna, mesmo que tenha sido editado. Age uma vez; se o card sair e voltar,
@@ -464,7 +507,7 @@ export function AutomationsDialog({ db, onClose }: AutomationsDialogProps) {
                         </p>
                     )}
                     {problem && <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">{problem}</p>}
-                    {drafts.some((d) => d.kind === "NOTIFY") && <p className="mt-2 text-xs text-neutral-500">Avisa no sino quem está nos campos de pessoa do card, menos quem fez a mudança.</p>}
+                    {drafts.some((d) => d.kind === "NOTIFY") && <p className="mt-2 text-xs text-neutral-500">Avisa no sino quem está nos campos de pessoa do card, menos quem fez a mudança{triggerType === "ASSIGNED" && " e quem acabou de entrar no campo, que já recebe o aviso de atribuição"}.</p>}
                     <div className="mt-3 flex justify-end">
                         <Button size="sm" onClick={create} disabled={!!problem} loading={busy}>Criar automação</Button>
                     </div>

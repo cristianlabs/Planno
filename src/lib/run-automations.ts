@@ -19,7 +19,10 @@ export type AutomationEvent =
     | { type: "ENTERED"; optionId: string }
     | { type: "OVERDUE"; due: string }
     | { type: "CHECKLIST_DONE" }
-    | { type: "STALE"; optionId: string; days: number };
+    | { type: "STALE"; optionId: string; days: number }
+    /** `userIds`: quem entrou no campo, que já recebe o aviso de atribuição. */
+    | { type: "ASSIGNED"; propertyId: string; userIds: string[] }
+    | { type: "CHECKED"; propertyId: string; checked: boolean };
 
 export interface AutomationResult {
     /** Alguma regra mudou o card: a tela de quem fez a mudança busca de novo. */
@@ -31,7 +34,10 @@ export interface AutomationResult {
 const NONE: AutomationResult = { changed: false, notifications: [] };
 
 const matches = (trigger: AutomationTrigger, event: AutomationEvent) =>
-    trigger.type === event.type && (!("optionId" in trigger) || ("optionId" in event && event.optionId === trigger.optionId));
+    trigger.type === event.type
+    && (!("optionId" in trigger) || ("optionId" in event && event.optionId === trigger.optionId))
+    && (!("propertyId" in trigger) || ("propertyId" in event && event.propertyId === trigger.propertyId))
+    && (!("checked" in trigger) || ("checked" in event && event.checked === trigger.checked));
 
 const ids = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 
@@ -52,6 +58,7 @@ const same = (a: unknown, b: unknown) => (empty(a) && empty(b)) || JSON.stringif
 /** "entrou em “Feito”", "foi criado", "venceu em 03/12": o que disparou o aviso. */
 function eventText(event: AutomationEvent, properties: DbProperty[]) {
     const column = "optionId" in event && statusProperty(properties)?.config?.options?.find((o) => o.id === event.optionId)?.name;
+    const field = "propertyId" in event && `“${properties.find((p) => p.id === event.propertyId)?.name ?? "um campo"}”`;
     switch (event.type) {
         case "CREATED":
             return "foi criado";
@@ -61,6 +68,10 @@ function eventText(event: AutomationEvent, properties: DbProperty[]) {
             return `venceu em ${event.due.split("-").reverse().slice(0, 2).join("/")}`;
         case "CHECKLIST_DONE":
             return "teve a checklist toda marcada";
+        case "ASSIGNED":
+            return `teve ${field} preenchido`;
+        case "CHECKED":
+            return `teve ${field} ${event.checked ? "marcado" : "desmarcado"}`;
         case "STALE":
             return `está há ${daysText(event.days)} em “${column || "uma coluna"}”`;
     }
@@ -120,8 +131,8 @@ export async function runAutomations(tx: Tx, { databaseId, rowId, actorId, event
         const applies = rule.conditions.every((c) => conditionMet(c, properties.find((p) => p.id === c.propertyId)!, values.get(c.propertyId), people));
         if (!applies) continue;
         const text = automationText(rule, properties, people);
-        /** Quem esta regra pôs no card: já recebe o aviso de atribuição, e não um segundo. */
-        const assigned = new Set<string>();
+        /** Quem esta regra, ou a mudança que a disparou, pôs no card: já recebe o aviso de atribuição, e não um segundo. */
+        const assigned = new Set<string>(rule.event.type === "ASSIGNED" ? rule.event.userIds : []);
 
         for (const action of rule.actions) {
             if (action.type === "NOTIFY") {

@@ -20,6 +20,10 @@ export const triggerSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("OVERDUE") }),
     /** O último item que faltava na checklist do card foi marcado, ou excluído. */
     z.object({ type: z.literal("CHECKLIST_DONE") }),
+    /** Um campo de pessoa, que estava vazio, ganhou alguém. */
+    z.object({ type: z.literal("ASSIGNED"), propertyId: id }),
+    /** Uma caixa foi marcada (ou desmarcada). */
+    z.object({ type: z.literal("CHECKED"), propertyId: id, checked: z.boolean() }),
     /** O card está há `days` dias corridos na mesma coluna do quadro. Conferido na rotina diária, uma vez por estadia nela. */
     z.object({ type: z.literal("STALE"), optionId: id, days: z.number().int().min(1).max(MAX_STALE_DAYS) }),
 ], { error: "Escolha quando a automação age" });
@@ -98,6 +102,9 @@ export const daysText = (days: number) => `${days} ${days === 1 ? "dia" : "dias"
 
 const q = (text: string) => `“${text}”`;
 
+/** Que tipo de campo cada gatilho de campo espera. */
+export const TRIGGER_FIELD = { ASSIGNED: "PERSON", CHECKED: "CHECKBOX" } as const satisfies Partial<Record<AutomationTrigger["type"], DbProperty["type"]>>;
+
 /** Em que tipos de campo cada ação funciona. */
 export const ACTION_TYPES: Record<Exclude<AutomationAction["type"], "NOTIFY">, DbProperty["type"][]> = {
     SET_TODAY: ["DATE"],
@@ -148,6 +155,10 @@ function conditionProblem(condition: AutomationCondition, trigger: AutomationTri
     if (!CONDITION_TYPES[condition.type].includes(property.type)) return `O campo ${q(property.name)} mudou de tipo.`;
     if (hasColumn(trigger) && property.id === statusProperty(properties)?.id)
         return `A regra já espera o card ${trigger.type === "ENTERED" ? "entrar" : "ficar parado"} numa coluna. Escolha outro campo na condição.`;
+    // Quem está no campo pode ser condição ("se tiver Bia"); se ele está preenchido, o gatilho já diz.
+    const known = trigger.type === "CHECKED" || (trigger.type === "ASSIGNED" && (condition.type === "EMPTY" || condition.type === "FILLED"));
+    if (known && property.id === trigger.propertyId)
+        return `A regra já espera ${q(property.name)} ser ${trigger.type === "ASSIGNED" ? "preenchido" : trigger.checked ? "marcado" : "desmarcado"}. Escolha outra condição.`;
     if ((condition.type === "HAS" || condition.type === "LACKS") && !choicesOf(property, people).some((c) => c.id === condition.valueId))
         return property.type === "PERSON" ? "A pessoa da condição não está mais no workspace." : "A opção da condição não existe mais.";
     return null;
@@ -211,6 +222,11 @@ export function automationProblem({ trigger, conditions, actions }: AutomationRu
         if (!status) return "O quadro não tem colunas (um campo de seleção).";
         if (!status.config?.options?.some((o) => o.id === trigger.optionId)) return "A coluna da regra não existe mais.";
     }
+    if (trigger.type === "ASSIGNED" || trigger.type === "CHECKED") {
+        const property = properties.find((p) => p.id === trigger.propertyId);
+        if (!property) return "O campo que a regra espera não existe mais.";
+        if (property.type !== TRIGGER_FIELD[trigger.type]) return `O campo ${q(property.name)} mudou de tipo.`;
+    }
     if (trigger.type === "OVERDUE" && !dueProperty(properties)) return "O quadro não tem prazo (um campo de data).";
     for (const condition of conditions) {
         const problem = conditionProblem(condition, trigger, properties, people);
@@ -238,6 +254,11 @@ export function triggerText(trigger: AutomationTrigger, properties: Property[]) 
             return "Quando um card for criado";
         case "OVERDUE":
             return "Quando o prazo de um card vencer";
+        case "ASSIGNED":
+        case "CHECKED": {
+            const name = q(properties.find((p) => p.id === trigger.propertyId)?.name ?? "campo removido");
+            return `Quando ${name} for ${trigger.type === "ASSIGNED" ? "preenchido" : trigger.checked ? "marcado" : "desmarcado"}`;
+        }
         case "CHECKLIST_DONE":
             return "Quando a checklist de um card ficar toda marcada";
     }
